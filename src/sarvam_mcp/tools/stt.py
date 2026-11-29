@@ -33,6 +33,12 @@ SttModel = Literal["saaras:v4", "saaras:v3"]
 _MODE_CAPABLE_MODELS = {"saaras:v4", "saaras:v3"}
 
 SttMode = Literal["transcribe", "translate", "verbatim", "translit", "codemix"]
+
+# `timestamp_granularity` (REST + Batch). `word` is saaras:v4 only, and only in the
+# modes listed here; anything else returns 400 from the API.
+TimestampGranularity = Literal["segment", "word"]
+_WORD_TIMESTAMP_MODELS = {"saaras:v4"}
+_WORD_TIMESTAMP_MODES = {"transcribe", "codemix", "verbatim", "translit"}
 RealtimeModel = Literal["saaras:v3-realtime", "saaras:v4"]
 StreamType = Literal["fast", "balanced", "simulated"]
 
@@ -95,8 +101,23 @@ def register(mcp: FastMCP) -> None:
             ),
         ),
         with_timestamps: bool = Field(
-            default=False, description="Include chunk-level (sentence/phrase) timestamps — "
-            "word-level timestamps are not supported."
+            default=False,
+            description=(
+                "Deprecated soon. Include timestamps in the older format: a "
+                "`timestamps` object with three parallel lists (words, "
+                "start_time_seconds, end_time_seconds), one entry per audio chunk "
+                "that can hold several sentences. Use timestamp_granularity instead."
+            ),
+        ),
+        timestamp_granularity: TimestampGranularity | None = Field(
+            default=None,
+            description=(
+                "Preferred over with_timestamps. 'word' returns a top-level `words` "
+                "list of {text, start, end}, one per word — saaras:v4 only, and only "
+                "in transcribe/codemix/verbatim/translit. 'segment' returns a "
+                "top-level `segments` list of {text, start, end}, one per audio "
+                "chunk (a REST request usually returns a single segment)."
+            ),
         ),
         model: SttModel = Field(
             default="saaras:v4",
@@ -120,6 +141,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_timestamp_granularity(timestamp_granularity, model, mode)
         async with resolve_file_input(
             file_path=audio_path, file_base64=audio_base64,
             file_url=audio_url, filename=filename,
@@ -136,6 +158,8 @@ def register(mcp: FastMCP) -> None:
                         data["mode"] = mode
                     if input_audio_codec is not None:
                         data["input_audio_codec"] = input_audio_codec
+                    if timestamp_granularity is not None:
+                        data["timestamp_granularity"] = timestamp_granularity
                     if keyterms and model == "saaras:v4":
                         data["keyterms"] = json.dumps(keyterms)
                     payload, call = await sc.client.post_multipart(
@@ -149,6 +173,8 @@ def register(mcp: FastMCP) -> None:
             "language_probability": payload.get("language_probability"),
             "diarized_transcript": payload.get("diarized_transcript"),
             "timestamps": payload.get("timestamps"),
+            "words": payload.get("words"),
+            "segments": payload.get("segments"),
             "observability": metrics.to_response_block(),
         }
 
@@ -189,7 +215,23 @@ def register(mcp: FastMCP) -> None:
             ),
         ),
         with_timestamps: bool = Field(
-            default=False, description="Include word-level timestamps."
+            default=False,
+            description=(
+                "Deprecated soon. Include timestamps in the older format: a "
+                "`timestamps` object with three parallel lists (words, "
+                "start_time_seconds, end_time_seconds). Use "
+                "timestamp_granularity instead."
+            ),
+        ),
+        timestamp_granularity: TimestampGranularity | None = Field(
+            default=None,
+            description=(
+                "Preferred over with_timestamps. 'word' returns a top-level `words` "
+                "list of {text, start, end}, one per word — saaras:v4 only, and only "
+                "in transcribe/codemix/verbatim/translit. 'segment' returns a "
+                "top-level `segments` list; Batch splits long audio into chunks at "
+                "pauses."
+            ),
         ),
         with_diarization: bool = Field(
             default=False, description="Return per-speaker turns."
@@ -227,6 +269,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_timestamp_granularity(timestamp_granularity, model, mode)
         async with resolve_file_input(
             file_path=audio_path, file_base64=audio_base64,
             file_url=audio_url, filename=filename,
@@ -241,6 +284,7 @@ def register(mcp: FastMCP) -> None:
                     "with_timestamps": with_timestamps,
                     "with_diarization": with_diarization,
                     "input_audio_codec": input_audio_codec,
+                    "timestamp_granularity": timestamp_granularity,
                 }
                 if num_speakers is not None:
                     job_params["num_speakers"] = num_speakers
@@ -347,6 +391,8 @@ def register(mcp: FastMCP) -> None:
             "language_code": result.get("language_code"),
             "diarized_transcript": result.get("diarized_transcript"),
             "timestamps": result.get("timestamps"),
+            "words": result.get("words"),
+            "segments": result.get("segments"),
             "observability": metrics.to_response_block(),
         }
 
@@ -513,6 +559,23 @@ def register(mcp: FastMCP) -> None:
             "model": model,
             "observability": metrics.to_response_block(),
         }
+
+
+def _check_timestamp_granularity(
+    timestamp_granularity: str | None, model: str, mode: str
+) -> None:
+    """Reject combinations the API answers with 400, before spending a request."""
+    if timestamp_granularity != "word":
+        return
+    if model not in _WORD_TIMESTAMP_MODELS:
+        raise ValueError(
+            "timestamp_granularity='word' is supported only on saaras:v4."
+        )
+    if mode not in _WORD_TIMESTAMP_MODES:
+        raise ValueError(
+            "timestamp_granularity='word' is supported only in the "
+            "transcribe, codemix, verbatim and translit modes."
+        )
 
 
 def _check_keyterms(keyterms: list[str] | None, model: str) -> None:
