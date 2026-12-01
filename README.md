@@ -114,7 +114,7 @@ All defaults below reflect the latest non-deprecated models.
 
 Build-time helpers (`sarvam_code_*`) include `sarvam_code_pricing` (INR per plan) and `sarvam_code_rate_limits` (per plan, per API). Voice Agents (deployments, campaigns, analytics) are **not** in this server — Sarvam hosts a separate Voice Agents MCP at `https://mcp.sarvam.ai/voice-agents` (OAuth). Tool names are shown above without the `sarvam_tools_` prefix.
 
-**Provisioned Throughput models** (`deepseekv4-pro`, `kimi-k3.1-pro`, `qwen38-27b`, `clef`, `embeddinggemma-2`) are not self-serve: contact Sarvam support ([support@sarvam.ai](mailto:support@sarvam.ai), [docs](https://docs.sarvam.ai/api/getting-started/help)) with the model you need and your expected volume. Without access `deepseekv4-pro` returns 400 and the others 404; `sarvam_list_models` shows which your key can use. The MCP turns those errors into this guidance. Exhausted credits surface as a quota error (HTTP 402).
+**Provisioned Throughput models** (`deepseekv4-pro`, `kimi-k3.1-pro`, `clef`, `embeddinggemma-2`) are not self-serve: contact Sarvam support ([support@sarvam.ai](mailto:support@sarvam.ai), [docs](https://docs.sarvam.ai/api/getting-started/help)) with the model you need and your expected volume. Without access `deepseekv4-pro` returns 400 and the others 404; `sarvam_list_models` shows which your key can use. The MCP turns those errors into this guidance. Exhausted credits surface as a quota error (HTTP 402).
 
 ## Configuration
 
