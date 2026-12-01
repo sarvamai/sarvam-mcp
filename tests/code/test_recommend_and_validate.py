@@ -164,12 +164,16 @@ def test_validate_tts_out_of_range_pace_pitch_loudness_flagged():
 
 
 def test_validate_tts_text_over_2500_flagged():
-    issues = _validate("/text-to-speech", {**_TTS, "text": "a" * 2501, "model": "bulbul:v3", "speaker": "shubh"})
+    issues = _validate(
+        "/text-to-speech", {**_TTS, "text": "a" * 2501, "model": "bulbul:v3", "speaker": "shubh"}
+    )
     assert [i for i in issues if i["field"] == "text" and i["severity"] == "error"]
 
 
 def test_validate_tts_text_at_2500_ok():
-    issues = _validate("/text-to-speech", {**_TTS, "text": "a" * 2500, "model": "bulbul:v3", "speaker": "shubh"})
+    issues = _validate(
+        "/text-to-speech", {**_TTS, "text": "a" * 2500, "model": "bulbul:v3", "speaker": "shubh"}
+    )
     assert not [i for i in issues if i["severity"] == "error"]
 
 
