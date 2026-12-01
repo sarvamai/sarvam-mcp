@@ -150,7 +150,6 @@ async def test_v2_qwen_structured_output_with_thinking_off_is_allowed(make_serve
             "This model runs on Provisioned Throughput and is not enabled for your organisation",
         ),
         ("kimi-k3.1-pro", 404, "model not found"),
-        ("qwen38-27b", 404, "model not found"),
     ],
 )
 async def test_provisioned_model_without_access_says_contact_support(
@@ -226,7 +225,7 @@ async def test_responses_logprobs_include_and_provisioned_hint(make_server, http
     )
     with pytest.raises(ToolError, match="support@sarvam.ai"):
         await call_tool(
-            make_server(responses), "sarvam_tools_responses_create", input="hi", model="qwen38-27b"
+            make_server(responses), "sarvam_tools_responses_create", input="hi", model="kimi-k3.1-pro"
         )
 
 
@@ -270,7 +269,7 @@ async def test_list_models_reports_provisioned_models_without_access(make_server
     )
     out = await call_tool(make_server(models), "sarvam_tools_list_models")
     missing = {m["model"] for m in out["provisioned_without_access"]}
-    assert missing == {"kimi-k3.1-pro", "qwen38-27b", "clef", "embeddinggemma-2"}
+    assert missing == {"kimi-k3.1-pro", "clef", "embeddinggemma-2"}
     assert "support@sarvam.ai" in out["how_to_get_access"]
     assert "400" in out["deepseekv4-pro_note"]
 
