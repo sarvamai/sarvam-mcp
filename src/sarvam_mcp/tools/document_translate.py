@@ -18,7 +18,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import ready_ctx, require_local_fs
 from sarvam_mcp.tools._uploads import presigned_put_headers
 from sarvam_mcp.tools.vision import _guess_doc_mime
 
@@ -73,6 +73,7 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
+        require_local_fs("document_path")
         path = Path(document_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"Document not found: {path}")

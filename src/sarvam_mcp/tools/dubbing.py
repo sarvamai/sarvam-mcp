@@ -19,7 +19,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import ready_ctx, require_local_fs
 from sarvam_mcp.tools._uploads import presigned_put_headers
 from sarvam_mcp.tools.vision import _guess_doc_mime
 
@@ -95,6 +95,7 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
+        require_local_fs("media_path")
         path = Path(media_path).expanduser()
         src_lang = "or-IN" if src_lang == "od-IN" else src_lang  # dubbing spells Odia or-IN
         target_langs = ["or-IN" if c == "od-IN" else c for c in target_langs]

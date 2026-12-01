@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from http.cookiejar import DefaultCookiePolicy
 from typing import Any
 
 import httpx
@@ -24,10 +25,15 @@ from sarvam_mcp.http.errors import (
     SarvamQuotaError,
     SarvamRateLimitError,
 )
-from sarvam_mcp.http.retry import retry_async
+from sarvam_mcp.http.retry import IDEMPOTENT_METHODS, retry_async
 from sarvam_mcp.observability import CallMetrics, metrics_from_response_headers
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+
+
+class _NoCookies(DefaultCookiePolicy):
+    def set_ok(self, cookie, request) -> bool:  # noqa: ANN001
+        return False
 USER_AGENT = f"sarvam-mcp/{__version__}"
 
 
@@ -41,11 +47,14 @@ class SarvamClient:
         timeout: httpx.Timeout = DEFAULT_TIMEOUT,
     ) -> None:
         self._base_url = base_url.rstrip("/")
+        # One pool shared by every caller, so it must hold no caller state: auth is
+        # per request (see _do_request) and the cookie jar refuses to store anything.
         self._client = httpx.AsyncClient(
             base_url=self._base_url,
             timeout=timeout,
             headers={"User-Agent": USER_AGENT},
         )
+        self._client.cookies.jar.set_policy(_NoCookies())
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -236,7 +245,7 @@ class SarvamClient:
             return resp
 
         try:
-            response = await retry_async(send)
+            response = await retry_async(send, idempotent=method.upper() in IDEMPOTENT_METHODS)
         except httpx.HTTPStatusError as exc:
             # Retries exhausted — fall through to typed error mapping below.
             response = exc.response

@@ -32,6 +32,16 @@ async def ensure_auth(ctx: Context) -> None:  # noqa: ARG001
     If nothing is available, raises a ToolError directing the user to
     set their API key.
     """
+    from sarvam_mcp.runtime import is_remote
+
+    if is_remote():
+        # Hosted: always this request's own credential, never env vars, files or
+        # whatever an earlier call left in the context.
+        from sarvam_mcp.auth.remote import provider_for_current_request
+
+        set_auth(await provider_for_current_request())
+        return
+
     if _current.get() is not None:
         return
 

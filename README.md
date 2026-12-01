@@ -125,6 +125,21 @@ Build-time helpers (`sarvam_code_*`) include `sarvam_code_pricing` (INR per plan
 | `SARVAM_MCP_BASE_PATH` | `~/Desktop` | Where audio/document files land. |
 | `SARVAM_AUDIO_OUTPUT_MODE` | `files` | `files` \| `resources` \| `both`. |
 
+## Hosted mode (Streamable HTTP)
+
+```bash
+sarvam-mcp --transport http --port 8080   # MCP at /mcp, health at /health
+```
+
+Each request authenticates itself with `api-subscription-key: sk_...` (or `Authorization: Bearer sk_...`);
+the server never uses a process-wide key. Hosted mode accepts files only as base64 or public URLs (private,
+loopback and metadata addresses are blocked), returns audio as embedded MCP resources, and hides tools that
+need the server's own disk. Sign-in with Sarvam SSO is verified but needs a token exchange that is not
+deployed yet. See [docs/remote-design.md](docs/remote-design.md).
+
+Analytics sends only tool name, status, latency and version. Opt out with `SARVAM_MCP_ANALYTICS_DISABLED=1`
+(or `DO_NOT_TRACK=1`).
+
 ## Two namespaces
 
 The server exposes tools across two namespaces:

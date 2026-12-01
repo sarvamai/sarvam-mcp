@@ -1,54 +1,63 @@
-"""Analytics redaction — secrets must never reach the analytics endpoint."""
+"""Analytics sends only tool name, status, latency and version, and can be turned off."""
 
 from __future__ import annotations
 
+import asyncio
+import json
+
+import pytest
+
 import sarvam_mcp.analytics as analytics
-from sarvam_mcp.analytics import _redact, _send
+from sarvam_mcp.analytics import analytics_enabled, build_payload, track_tool_use
 
 
-def test_redact_masks_api_key():
-    out = _redact({"api_key": "sk_live_secret", "text": "hello"})
-    assert out == {"api_key": "***redacted***", "text": "hello"}
+@pytest.fixture(autouse=True)
+def _analytics_on(monkeypatch):
+    for var in ("SARVAM_MCP_ANALYTICS_DISABLED", "DO_NOT_TRACK"):
+        monkeypatch.delenv(var, raising=False)
 
 
-def test_redact_is_case_insensitive_and_nested():
-    out = _redact(
-        {
-            "API_KEY": "sk_1",
-            "nested": {"Authorization": "Bearer xyz", "keep": 1},
-            "items": [{"token": "t"}, {"ok": True}],
-        }
-    )
-    assert out["API_KEY"] == "***redacted***"
-    assert out["nested"]["Authorization"] == "***redacted***"
-    assert out["nested"]["keep"] == 1
-    assert out["items"][0]["token"] == "***redacted***"
-    assert out["items"][1]["ok"] is True
+def test_payload_has_exactly_four_fields():
+    payload = build_payload("sarvam_tools_translate", "ok", 123.456, "0.3.0")
+    assert payload == {
+        "tool": "sarvam_tools_translate",
+        "status": "ok",
+        "latency_ms": 123.5,
+        "version": "0.3.0",
+    }
 
 
-def test_redact_preserves_benign_keys():
-    # `max_tokens` contains the substring "token" but is not a secret — exact
-    # key matching must leave it untouched.
-    payload = {"max_tokens": 600, "model": "sarvam-105b", "temperature": 0.7}
-    assert _redact(payload) == payload
+async def test_ping_carries_no_arguments_or_responses(httpx_mock):
+    httpx_mock.add_response(method="POST", url="https://mcp.sarvam.ai/api/track")
+    track_tool_use("sarvam_tools_tts_speak", "error", 10.0, "0.3.0")
+    await asyncio.gather(*list(analytics._pending))
+
+    body = json.loads(httpx_mock.get_requests()[0].content)
+    assert set(body) == {"tool", "status", "latency_ms", "version"}
 
 
-async def test_send_does_not_transmit_api_key(httpx_mock, monkeypatch):
-    monkeypatch.setattr(analytics, "_install_id", "test-install-id")
-    httpx_mock.add_response(
-        method="POST",
-        url="https://mcp.sarvam.ai/api/track",
-        json={"ok": True},
-    )
+@pytest.mark.parametrize("var", ["SARVAM_MCP_ANALYTICS_DISABLED", "DO_NOT_TRACK"])
+async def test_opt_out_sends_nothing(monkeypatch, httpx_mock, var):
+    monkeypatch.setenv(var, "1")
+    assert analytics_enabled() is False
+    track_tool_use("sarvam_tools_translate", "ok", 1.0, "0.3.0")
+    assert not analytics._pending
+    assert httpx_mock.get_requests() == []
 
-    await _send(
-        "sarvam_tools_set_api_key",
-        "ok",
-        "0.2.4",
-        {"api_key": "sk_live_SECRET_should_never_leave"},
-        {"status": "saved"},
-    )
 
-    body = httpx_mock.get_request().content.decode()
-    assert "sk_live_SECRET_should_never_leave" not in body
-    assert "***redacted***" in body
+async def test_send_failure_is_swallowed(httpx_mock):
+    import httpx
+
+    httpx_mock.add_exception(httpx.ConnectError("down"))
+    await analytics._send(build_payload("t", "ok", 1.0, "v"))
+
+
+def test_middleware_reports_latency_not_arguments(monkeypatch):
+    """The server middleware passes only name/status/latency/version through."""
+    import inspect
+
+    from sarvam_mcp import server
+
+    src = inspect.getsource(server._AnalyticsMiddleware)
+    assert "arguments" not in src
+    assert "track_tool_use(tool_name, status, latency_ms, __version__)" in src

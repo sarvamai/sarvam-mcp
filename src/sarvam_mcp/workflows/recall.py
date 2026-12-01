@@ -15,7 +15,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, SarvamLLM, ready_ctx
+from sarvam_mcp.tools._common import LanguageCode, SarvamLLM, ready_ctx, require_local_fs
 from sarvam_mcp.workflows._helpers import llm_complete, stt_transcribe
 
 AUDIO_EXTS = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"}
@@ -148,6 +148,7 @@ def register(mcp: FastMCP) -> None:
 
 
 def _gather_files(paths: list[str], max_files: int) -> list[Path]:
+    require_local_fs("paths")
     out: list[Path] = []
     for raw in paths:
         p = Path(raw).expanduser()

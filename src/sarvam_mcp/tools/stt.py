@@ -16,7 +16,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, ready_ctx, resolve_file_input
+from sarvam_mcp.tools._common import LanguageCode, ready_ctx, require_local_fs, resolve_file_input
 
 STT_PATH = "/speech-to-text"
 STT_JOB_BASE = "/speech-to-text/job/v1"
@@ -457,6 +457,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        require_local_fs("audio_path")
         path = Path(audio_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"Audio file not found: {path}")

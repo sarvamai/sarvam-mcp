@@ -19,6 +19,7 @@ from pydantic import Field
 
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
+from sarvam_mcp.runtime import is_remote
 from sarvam_mcp.tools._chat_models import provisioned_access_error
 from sarvam_mcp.tools._common import ready_ctx
 
@@ -126,7 +127,8 @@ def register(mcp: FastMCP) -> None:
             "usage": body.get("usage"),
             "observability": metrics.to_response_block(),
         }
-        if return_vectors:
+        if return_vectors or is_remote():
+            # Hosted: never write to the server's disk; the vectors go back inline.
             result["embeddings"] = vectors
             return result
 

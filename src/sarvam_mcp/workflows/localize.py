@@ -16,7 +16,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, ready_ctx
+from sarvam_mcp.tools._common import LanguageCode, ready_ctx, require_local_fs
 from sarvam_mcp.workflows._helpers import translate_text
 
 # Cap protects against runaway translation cost on a misuse.
@@ -68,6 +68,7 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
+        require_local_fs("source_path")
         src = Path(source_path).expanduser()
         if not src.is_file():
             raise FileNotFoundError(f"Source file not found: {src}")

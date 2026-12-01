@@ -92,33 +92,28 @@ async def test_400_maps_to_bad_request(client, httpx_mock):
     assert "missing" in str(exc_info.value)
 
 
-async def test_5xx_retries_then_succeeds(client, httpx_mock):
-    httpx_mock.add_response(
-        method="POST",
-        url="https://api.sarvam.ai/translate",
-        status_code=503,
-    )
-    httpx_mock.add_response(
-        method="POST",
-        url="https://api.sarvam.ai/translate",
-        status_code=200,
-        json={"translated_text": "ok"},
-    )
-    payload, _ = await client.post_json("/translate", json_body={"input": "x"})
-    assert payload == {"translated_text": "ok"}
+async def test_post_5xx_is_not_retried(client, httpx_mock):
+    # H8: a 5xx on POST may mean the job already ran; resending could double-bill.
+    httpx_mock.add_response(method="POST", url="https://api.sarvam.ai/translate", status_code=503)
+    with pytest.raises(SarvamAPIError) as exc_info:
+        await client.post_json("/translate", json_body={"input": "x"})
+    assert exc_info.value.status_code == 503
+    assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_get_5xx_retries_then_succeeds(client, httpx_mock):
+    httpx_mock.add_response(method="GET", url="https://api.sarvam.ai/v2/models", status_code=503)
+    httpx_mock.add_response(method="GET", url="https://api.sarvam.ai/v2/models", json={"data": []})
+    payload, _ = await client.get_json("/v2/models")
+    assert payload == {"data": []}
     assert len(httpx_mock.get_requests()) == 2
 
 
-async def test_5xx_exhausts_retries(client, httpx_mock):
-    # retry_async runs at most 3 attempts.
+async def test_get_5xx_exhausts_retries(client, httpx_mock):
     for _ in range(3):
-        httpx_mock.add_response(
-            method="POST",
-            url="https://api.sarvam.ai/translate",
-            status_code=503,
-        )
+        httpx_mock.add_response(method="GET", url="https://api.sarvam.ai/v2/models", status_code=503)
     with pytest.raises(SarvamAPIError) as exc_info:
-        await client.post_json("/translate", json_body={"input": "x"})
+        await client.get_json("/v2/models")
     assert exc_info.value.status_code == 503
 
 
@@ -141,11 +136,12 @@ async def test_transport_error_maps_to_connection_error(client, httpx_mock):
 async def test_connection_error_is_a_sarvam_api_error(client, httpx_mock):
     # Subclass of SarvamAPIError so existing `except SarvamAPIError` handlers
     # keep catching network failures.
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
+    # A read timeout on POST is not retried: the server may already be working on it.
+    httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
 
     with pytest.raises(SarvamAPIError):
         await client.post_json("/translate", json_body={"input": "x"})
+    assert len(httpx_mock.get_requests()) == 1
 
 
 async def test_binary_response_returned_as_bytes(client, httpx_mock):

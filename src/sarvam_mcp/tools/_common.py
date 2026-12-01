@@ -20,6 +20,20 @@ from fastmcp import Context
 from sarvam_mcp._registry import ServerContext
 
 MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MB
+URL_FETCH_TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+
+
+def require_local_fs(param: str) -> None:
+    """Refuse a server-local path argument when hosted; callers upload instead."""
+    from fastmcp.exceptions import ToolError
+
+    from sarvam_mcp.runtime import is_remote
+
+    if is_remote():
+        raise ToolError(
+            f"`{param}` is a path on the server's disk and is not accepted by the hosted "
+            "Sarvam MCP server. Send the file as base64 or a public https URL instead."
+        )
 
 
 @asynccontextmanager
@@ -45,7 +59,10 @@ async def resolve_file_input(
             f"Got {provided}."
         )
 
+    from sarvam_mcp.runtime import is_remote
+
     if file_path is not None:
+        require_local_fs("file path")
         path = Path(file_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"File not found: {path}")
@@ -61,6 +78,8 @@ async def resolve_file_input(
     try:
         try:
             if file_base64 is not None:
+                if len(file_base64) > (max_bytes * 4) // 3 + 4:
+                    raise ValueError(f"file_base64 exceeds the {max_bytes} byte limit.")
                 try:
                     # validate=True rejects characters outside the base64
                     # alphabet instead of silently dropping them (#80).
@@ -76,11 +95,18 @@ async def resolve_file_input(
                 tmp.write(data)
             else:
                 assert file_url is not None
-                async with (
-                    httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client,
-                    client.stream("GET", file_url) as resp,
-                ):
+                if is_remote():
+                    from sarvam_mcp.http.ssrf import check_url, guarded_client
+
+                    check_url(file_url)
+                    client_cm = guarded_client(URL_FETCH_TIMEOUT)
+                else:
+                    client_cm = httpx.AsyncClient(timeout=httpx.Timeout(120.0))
+                async with client_cm as client, client.stream("GET", file_url) as resp:
                     resp.raise_for_status()
+                    declared = resp.headers.get("content-length")
+                    if declared and declared.isdigit() and int(declared) > max_bytes:
+                        raise ValueError(f"Remote file is {declared} bytes, exceeds {max_bytes} byte limit.")
                     downloaded = 0
                     async for chunk in resp.aiter_bytes(chunk_size=65536):
                         downloaded += len(chunk)

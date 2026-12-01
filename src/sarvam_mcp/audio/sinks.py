@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -87,6 +88,42 @@ class BothSink:
             base64_data=resource_result.base64_data,
             mime_type=mime_type,
             size_bytes=len(data),
+        )
+
+
+@dataclass(frozen=True)
+class CollectedOutput:
+    uri: str
+    mime_type: str
+    data: bytes
+
+
+# One fresh list per tool call, set by the server's output middleware; never shared.
+_collected: ContextVar[list[CollectedOutput] | None] = ContextVar("sarvam_outputs", default=None)
+
+
+def begin_output_collection() -> Token[list[CollectedOutput] | None]:
+    return _collected.set([])
+
+
+def end_output_collection(token: Token[list[CollectedOutput] | None]) -> list[CollectedOutput]:
+    out = _collected.get() or []
+    _collected.reset(token)
+    return out
+
+
+class RemoteResourceSink:
+    """Hosted mode: no disk. Bytes ride back as an MCP embedded resource on the tool result."""
+
+    async def store(self, data: bytes, *, filename: str, mime_type: str) -> StoredAudio:
+        uri = build_resource_uri(filename)
+        bucket = _collected.get()
+        if bucket is None:
+            # Called outside a tool call (tests, helpers): fall back to inline base64.
+            return await ResourceSink().store(data, filename=filename, mime_type=mime_type)
+        bucket.append(CollectedOutput(uri=uri, mime_type=mime_type, data=data))
+        return StoredAudio(
+            file_path=None, resource_uri=uri, base64_data=None, mime_type=mime_type, size_bytes=len(data)
         )
 
 
