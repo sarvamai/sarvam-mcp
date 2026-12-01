@@ -59,7 +59,11 @@ async def main():
 
     text = "Sarvam AI is an Indian AI startup founded in 2023, focused on Indic languages."
     success = False
-    for qtype in ["short answer", "short-answer", "long answer", "qa", "summary", "boolean", "extractive", "factoid", "open-ended", "multiple-choice"]:
+    qtypes = [
+        "short answer", "short-answer", "long answer", "qa", "summary",
+        "boolean", "extractive", "factoid", "open-ended", "multiple-choice",
+    ]
+    for qtype in qtypes:
         body, _ = await try_call(
             f"questions type='{qtype}'",
             client.post_multipart(
