@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
   "name": "io.github.sarvamai/sarvam-mcp",
-  "description": "Official Sarvam AI MCP server — STT, TTS, Translate, Transliterate, LLM, Vision OCR for Indic languages",
+  "description": "Sarvam AI MCP server: STT, TTS, Dictate, voice cloning, translation, LLMs, Document AI, dubbing",
   "status": "active",
   "repository": {
     "url": "https://github.com/sarvamai/sarvam-mcp",
@@ -20,7 +20,7 @@
       "environment_variables": [
         {
           "name": "SARVAM_API_KEY",
-          "description": "Your Sarvam API key from dashboard.sarvam.ai",
+          "description": "Your Sarvam API key from indus.sarvam.ai",
           "is_required": true,
           "format": "string",
           "is_secret": true

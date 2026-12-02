@@ -426,3 +426,83 @@ def test_no_stale_digitise_references_in_source():
         if "digitise" in p.read_text().lower()
     ]
     assert not offenders, f"stale 'digitise' references: {offenders}"
+
+
+# ---- round 4: failure reasons, CSV/XLSX download, document_ref, upload flow --
+
+
+async def test_failed_split_returns_the_error(mcp, pdf, httpx_mock):
+    httpx_mock.add_response(method="POST", url=f"{BASE}/doc-ai/v1/job/split", json={"job_id": JOB})
+    err = {"code": "MODEL_OUTPUT_INVALID", "message": "bad output", "retryable": False}
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE}/doc-ai/v1/job/{JOB}/status",
+        json={"job_id": JOB, "status": "failed", "error": err},
+    )
+    out = await call(mcp, "sarvam_tools_vision_split", document_path=str(pdf))
+    assert out["status"] == "failed" and out["error"] == err
+
+
+async def test_failed_parse_returns_document_error(mcp, pdf, httpx_mock):
+    httpx_mock.add_response(method="POST", url=f"{BASE}/doc-ai/v1/job/parse", json={"job_id": JOB})
+    err = {"code": "DOCUMENT_UNREADABLE", "message": "corrupt", "retryable": False}
+    httpx_mock.add_response(
+        method="GET", url=f"{BASE}/doc-ai/v1/job/{JOB}/status",
+        json={"job_id": JOB, "status": "failed", "documents": [{"error": err}]},
+    )
+    out = await call(mcp, "sarvam_tools_vision_parse", document_path=str(pdf))
+    assert out["error"] == err and out["download"] is None
+
+
+async def test_extract_csv_also_fetches_download_url(mcp, pdf, httpx_mock):
+    mock_job(httpx_mock, "/doc-ai/v1/job/extract", results={"result": {"total": 10}})
+    link = {"method": "GET", "url": "https://files.example/out.csv", "expires_at": "later"}
+    httpx_mock.add_response(method="GET", url=f"{BASE}/doc-ai/v1/job/{JOB}/download-url", json=link)
+    out = await call(
+        mcp, "sarvam_tools_vision_extract", document_path=str(pdf),
+        schema={"type": "object", "properties": {"total": {"type": "number"}}}, output_format="csv",
+    )
+    assert out["download"] == link and out["result"] == {"total": 10}
+
+
+async def test_extract_json_skips_download_url(mcp, pdf, httpx_mock):
+    mock_job(httpx_mock, "/doc-ai/v1/job/extract", results={"result": {"total": 10}})
+    out = await call(
+        mcp, "sarvam_tools_vision_extract", document_path=str(pdf),
+        schema={"type": "object", "properties": {"total": {"type": "number"}}},
+    )
+    assert "download" not in out
+
+
+async def test_classify_by_document_ref_sends_json_without_file(mcp, httpx_mock):
+    mock_job(httpx_mock, "/doc-ai/v1/job/classify", results={"result": {"type": "invoice"}})
+    out = await call(
+        mcp, "sarvam_tools_vision_classify", document_ref="doc_1", categories=CATEGORIES,
+    )
+    submit = httpx_mock.get_requests()[0]
+    body = json.loads(submit.content)
+    assert submit.headers["content-type"].startswith("application/json")
+    assert body["input"] == {"document_ref": "doc_1"} and body["config"]["categories"] == CATEGORIES
+    assert out["result"] == {"type": "invoice"}
+
+
+async def test_classify_rejects_file_plus_document_ref(mcp, pdf):
+    with pytest.raises(ToolError, match="not both"):
+        await call(mcp, "sarvam_tools_vision_classify", document_path=str(pdf), document_ref="doc_1")
+
+
+async def test_large_split_file_uses_upload_flow(mcp, pdf, httpx_mock, monkeypatch):
+    monkeypatch.setattr(vision, "DIRECT_UPLOAD_MAX_BYTES", 4)  # treat the fixture as "large"
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE}/doc-ai/v1/job/upload",
+        json={"upload_id": "up_1", "method": "PUT", "url": "https://store.example/up_1",
+              "expires_at": "later", "headers": {"Content-Type": "application/pdf"}},
+    )
+    httpx_mock.add_response(method="PUT", url="https://store.example/up_1")
+    mock_job(httpx_mock, "/doc-ai/v1/job/split", results={"result": {"segments": []}})
+    await call(mcp, "sarvam_tools_vision_split", document_path=str(pdf))
+    upload, put, submit = httpx_mock.get_requests()[:3]
+    assert json.loads(upload.content) == {"content_type": "application/pdf"}
+    assert put.content == pdf.read_bytes() and "api-subscription-key" not in put.headers
+    assert put.headers["content-type"] == "application/pdf"
+    parts = multipart_parts(submit)
+    assert parts["upload_ids"]["body"] == b"up_1" and "file" not in parts

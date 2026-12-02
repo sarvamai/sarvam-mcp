@@ -10,6 +10,8 @@ from pydantic import Field
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._chat_models import (
+    NO_DEVELOPER_ROLE_CHAT,
+    check_v2_sampling,
     is_provisioned,
     provisioned_access_error,
     provisioned_note,
@@ -169,6 +171,13 @@ def register(mcp: FastMCP) -> None:
         if is_provisioned(model):
             await ctx.info(provisioned_note(model))
         if use_v2:
+            check_v2_sampling(model, seed=seed, top_k=top_k)
+            if model in NO_DEVELOPER_ROLE_CHAT and any(
+                isinstance(m, dict) and m.get("role") == "developer" for m in messages
+            ):
+                raise ValueError(
+                    f"{model} rejects the 'developer' role on Chat Completion V2 (400) — use 'system'."
+                )
             if top_k is not None:
                 body["top_k"] = top_k
             if repetition_penalty is not None:

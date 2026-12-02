@@ -24,14 +24,20 @@ TTS_STREAM_PATH = "/text-to-speech/ws"  # current WebSocket path — live-confir
 # The old "/text-to-speech/stream" path used to live here now returns HTTP 403
 # at the WebSocket handshake, before a single message is sent.
 
-# Idle time with no new frame from the server before we consider the stream
-# finished — the WS protocol has no reliable "done" event (send_completion_event
-# didn't produce one in live testing either), so this is a timeout heuristic,
-# same as the one described in Sarvam's own docs.
+# We ask for a `final` event with the `send_completion_event=true` query parameter
+# (docs.sarvam.ai/api-reference/text-to-speech/stream: it has no effect inside the
+# `config` message, which is why earlier tests that put it there saw no event).
+# The idle timeout stays as a safety net in case the event never arrives.
 WS_IDLE_TIMEOUT_SECONDS = 8.0
+MAX_TEXT_CHARS = 2500  # per REST request and per WebSocket text message
 WS_MAX_STREAM_SECONDS = 60.0
 
 SampleRate = Literal[8000, 16000, 22050, 24000, 32000, 44100, 48000]
+StreamSampleRate = Literal[8000, 16000, 22050, 24000]  # higher rates return 400 on the socket
+
+
+class TtsStreamError(RuntimeError):
+    """An `error` frame from the TTS WebSocket (bad settings, too-long text, idle close)."""
 
 # REST output codecs documented at docs.sarvam.ai/api-reference/text-to-speech/convert.
 # `opus` is only valid at 8000/16000/24000/48000 Hz (22050 returns 400).
@@ -71,7 +77,10 @@ def register(mcp: FastMCP) -> None:
     )
     async def sarvam_tts_speak(
         ctx: Context,
-        text: str = Field(description="The text to synthesize. Max 2500 characters."),
+        text: str = Field(
+            min_length=1, max_length=MAX_TEXT_CHARS,
+            description="The text to synthesize, 1-2,500 characters.",
+        ),
         target_language_code: TtsLanguageCode = Field(
             description="Output language. TTS supports 11 Indic languages.",
         ),
@@ -194,18 +203,21 @@ def register(mcp: FastMCP) -> None:
         name="sarvam_tools_tts_stream",
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
-            "Streaming variant of sarvam_tts_speak using the TTS WebSocket. "
-            "Opens a connection, sends the text once, and collects the streamed "
-            "audio chunks into a single WAV file (there's no reliable server-side "
-            "'done' signal, so completion is detected via a short idle timeout — "
-            "expect a few extra seconds of latency vs. sarvam_tts_speak for that "
-            "reason). Falls back to the REST endpoint if the WebSocket is "
-            "unavailable."
+            "Streaming variant of sarvam_tools_tts_speak using the TTS WebSocket. "
+            "Opens a connection with send_completion_event=true, sends the text once, "
+            "and collects the streamed audio chunks into a single WAV file, stopping on "
+            "the server's `final` event (an idle timeout is kept as a safety net). "
+            "Server `error` frames (bad speaker or settings, text over 2,500 characters) "
+            "are raised as errors. Falls back to the REST endpoint only if the WebSocket "
+            "itself can't be used."
         ),
     )
     async def sarvam_tts_stream(
         ctx: Context,
-        text: str = Field(description="Text to synthesize."),
+        text: str = Field(
+            min_length=1, max_length=MAX_TEXT_CHARS,
+            description="Text to synthesize, 1-2,500 characters.",
+        ),
         target_language_code: TtsLanguageCode = Field(),
         speaker: str | None = Field(
             default=None,
@@ -215,10 +227,34 @@ def register(mcp: FastMCP) -> None:
         pitch: float | None = Field(default=None, ge=-0.5, le=0.5),
         loudness: float | None = Field(default=None, ge=0.1, le=2.5),
         model: TtsModel = Field(default="bulbul:v3"),
+        speech_sample_rate: StreamSampleRate = Field(
+            default=22050, description="8000, 16000, 22050 (default) or 24000 Hz.",
+        ),
+        temperature: float | None = Field(
+            default=None, ge=0.01, le=1.0,
+            description="Sampling temperature 0.01-1.0 (API default 0.6). Omit to use the default.",
+        ),
+        enable_preprocessing: bool = Field(
+            default=False,
+            description="Normalize English words and numbers before synthesis (API default false).",
+        ),
+        dict_id: str | None = Field(
+            default=None,
+            description="Pronunciation dictionary ID (from sarvam_tools_pronunciation_create).",
+        ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         speaker = resolve_tts_speaker(model, speaker)
-        ws_url = f"{sc.config.base_url.replace('http', 'ws', 1)}{TTS_STREAM_PATH}?model={model}"
+        ws_url = (
+            f"{sc.config.base_url.replace('http', 'ws', 1)}{TTS_STREAM_PATH}"
+            f"?model={model}&send_completion_event=true"
+        )
+        settings: dict[str, Any] = {
+            "speech_sample_rate": speech_sample_rate,
+            "enable_preprocessing": enable_preprocessing,
+            **({"temperature": temperature} if temperature is not None else {}),
+            **({"dict_id": dict_id} if dict_id is not None else {}),
+        }
 
         chunks: list[bytes] = []
         with measure_tool() as metrics:
@@ -231,6 +267,7 @@ def register(mcp: FastMCP) -> None:
                             pace=pace,
                             pitch=pitch,
                             loudness=loudness,
+                            **settings,
                         )
                     )
                     await ws.send(_ws_text_payload(text))
@@ -257,6 +294,13 @@ def register(mcp: FastMCP) -> None:
                         elif event_type == "event":
                             if (event.get("data") or {}).get("event_type") == "final":
                                 break
+                        elif event_type == "error":
+                            data = event.get("data") or {}
+                            code = data.get("code")
+                            prefix = f"TTS WebSocket error {code}" if code else "TTS WebSocket error"
+                            raise TtsStreamError(f"{prefix}: {data.get('message') or frame}")
+            except TtsStreamError:
+                raise  # the server rejected the request; REST would reject it too
             except Exception as exc:  # noqa: BLE001
                 # Fall back to REST if streaming endpoint is unavailable.
                 await ctx.warning(
@@ -268,9 +312,9 @@ def register(mcp: FastMCP) -> None:
                         "text": text,
                         "language_code": target_language_code,
                         "speaker": speaker,
-                        "speech_sample_rate": 22050,
                         "pace": pace,
                         "model": model,
+                        **settings,
                         **({"pitch": pitch} if pitch is not None else {}),
                         **({"loudness": loudness} if loudness is not None else {}),
                     },
@@ -308,6 +352,7 @@ def _ws_config_payload(
     pace: float,
     pitch: float | None = None,
     loudness: float | None = None,
+    **settings: Any,
 ) -> str:
     import json as _json
 
@@ -316,6 +361,7 @@ def _ws_config_payload(
         "language_code": language_code,
         "pace": pace,
         "output_audio_codec": "wav",
+        **settings,
     }
     if pitch is not None:
         data["pitch"] = pitch

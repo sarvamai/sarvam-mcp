@@ -81,11 +81,11 @@ export default function Home() {
         <br />
         Or grab one now from{" "}
         <a
-          href="https://dashboard.sarvam.ai/key-management"
+          href="https://indus.sarvam.ai/key-management"
           target="_blank"
           rel="noopener noreferrer"
         >
-          dashboard.sarvam.ai/key-management
+          indus.sarvam.ai/key-management
         </a>
       </p>
 
@@ -105,7 +105,7 @@ export default function Home() {
           Docs
         </a>
         <a
-          href="https://dashboard.sarvam.ai/key-management"
+          href="https://indus.sarvam.ai/key-management"
           target="_blank"
           rel="noopener noreferrer"
         >

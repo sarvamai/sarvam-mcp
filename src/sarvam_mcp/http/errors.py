@@ -13,19 +13,27 @@ class SarvamAPIError(Exception):
         status_code: int | None = None,
         request_id: str | None = None,
         body: str | None = None,
+        code: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.request_id = request_id
         self.body = body
+        self.code = code  # the API's `error.code`, e.g. "rate_limit_exceeded_error"
 
 
 class SarvamAuthError(SarvamAPIError):
     """401/403 — bad or missing credentials."""
 
 
+class SarvamForbiddenError(SarvamAPIError):
+    """403 with a non-auth ``error.code`` (e.g. ``TIER_LIMIT_REACHED``): the key is valid
+    but the account is not allowed to do this. Rotating the key will not help."""
+
+
 class SarvamRateLimitError(SarvamAPIError):
-    """429 — quota exceeded. ``retry_after`` may be set if the API returned it."""
+    """429 after retries — rate limit, model capacity, seat budget or a busy gateway
+    (see ``code``). ``retry_after`` is set if the API returned it."""
 
     def __init__(self, *args, retry_after: float | None = None, **kwargs) -> None:
         super().__init__(*args, **kwargs)

@@ -4,8 +4,11 @@ All jobs are asynchronous:
 
   POST /doc-ai/v1/job/parse | extract | classify | split
   GET  /doc-ai/v1/job/{job_id}/status
-  GET  /doc-ai/v1/job/{job_id}/download-url   (parse)
-  GET  /doc-ai/v1/job/{job_id}/results        (extract, classify, split)
+  GET  /doc-ai/v1/job/{job_id}/download-url   (parse; extract CSV/XLSX file)
+  GET  /doc-ai/v1/job/{job_id}/results        (extract, classify, split — always JSON)
+
+Files above the ~100 MiB direct-upload cap go through POST /doc-ai/v1/job/upload first and
+are submitted by `upload_ids` (Split and Classify accept up to 512 MiB per file).
 """
 
 from __future__ import annotations
@@ -27,6 +30,11 @@ PARSE_PATH = f"{DOC_AI_BASE}/parse"
 EXTRACT_PATH = f"{DOC_AI_BASE}/extract"
 CLASSIFY_PATH = f"{DOC_AI_BASE}/classify"
 SPLIT_PATH = f"{DOC_AI_BASE}/split"
+UPLOAD_PATH = f"{DOC_AI_BASE}/upload"
+
+# A request that carries the file in `file` is capped at about 100 MiB in total; above this,
+# create an upload slot and send `upload_ids` instead (docs: languages-formats-limits).
+DIRECT_UPLOAD_MAX_BYTES = 90 * 1024 * 1024
 
 ParseFormat = Literal["md", "html", "json"]
 ExtractFormat = Literal["json", "csv", "xlsx"]
@@ -116,6 +124,7 @@ def register(mcp: FastMCP) -> None:
             "output_format": output_format,
             "usage": status.get("usage"),
             "download": download,
+            **_job_error(status),
             "observability": metrics.to_response_block(),
         }
 
@@ -126,7 +135,8 @@ def register(mcp: FastMCP) -> None:
             "Schema extraction with Sarvam Vision (POST /doc-ai/v1/job/extract). "
             "Pass a JSON schema (root type object, every field needs type and description) "
             "or a saved `config_id`. Returns structured fields from "
-            "GET /doc-ai/v1/job/{job_id}/results.\n\n"
+            "GET /doc-ai/v1/job/{job_id}/results (always JSON); with output_format csv or xlsx "
+            "it also returns a `download` link to that file.\n\n"
             "For full-document OCR to markdown or HTML, use sarvam_tools_vision_parse.\n\n"
             "Limit: 500 pages per request (PDF or ZIP of JPG/PNG pages). `mode='advanced'` adds "
             "a second whole-document pass — slower and priced higher per page (₹2.50 vs ₹1.00)."
@@ -185,6 +195,7 @@ def register(mcp: FastMCP) -> None:
             form["schema"] = json.dumps(schema)
         if config_id:
             form["config_id"] = config_id
+        download: Any = None
 
         async with resolve_file_input(
             file_path=document_path,
@@ -211,6 +222,12 @@ def register(mcp: FastMCP) -> None:
                         f"{DOC_AI_BASE}/{job_id}/results"
                     )
                     metrics.merge(call)
+                    if output_format != "json":
+                        # /results is always JSON; the CSV/XLSX file itself is a download.
+                        download, call = await sc.client.get_json(
+                            f"{DOC_AI_BASE}/{job_id}/download-url"
+                        )
+                        metrics.merge(call)
 
         return {
             "job_id": job_id,
@@ -218,7 +235,9 @@ def register(mcp: FastMCP) -> None:
             "usage": status.get("usage"),
             "result": (results or {}).get("result") if isinstance(results, dict) else results,
             "annotations": (results or {}).get("annotations") if isinstance(results, dict) else None,
+            **({"download": download} if output_format != "json" else {}),
             "raw": results,
+            **_job_error(status),
             "observability": metrics.to_response_block(),
         }
 
@@ -236,9 +255,10 @@ def register(mcp: FastMCP) -> None:
             "Uploads the file, polls until a terminal status, and returns the result from "
             "GET /doc-ai/v1/job/{job_id}/results. A bundle of several documents comes back as "
             "classification_status='mixed' — split it first. Check `review_required` before trusting a "
-            "label; `confidence` can be null.\n\n"
-            "Limits: 20 pages per request, 10 documents per request, up to 200 categories, "
-            "512 MB per document. PDF, PNG, JPEG or TIFF."
+            "label; `confidence` can be null. To classify each part of a bundle, split it first "
+            "and pass each segment's `document_ref` here instead of a file.\n\n"
+            "Limits: 20 pages per request, up to 200 categories, 512 MiB per document (files "
+            "over ~90 MiB are sent through the upload flow automatically). PDF, PNG, JPEG or TIFF."
         ),
     )
     async def sarvam_vision_classify(
@@ -306,8 +326,17 @@ def register(mcp: FastMCP) -> None:
         include_evidence: bool = Field(
             default=False, description="Ask the API to add supporting evidence to the result.",
         ),
+        document_ref: str | None = Field(
+            default=None,
+            description=(
+                "Classify a child document from an earlier sarvam_tools_vision_split result by its "
+                "`document_ref` (e.g. 'doc_…'), instead of sending a file."
+            ),
+        ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
+        if document_ref and (document_path or document_base64 or document_url):
+            raise ValueError("Send a document or a document_ref, not both.")
         if max_pages is not None and page_ranges:
             raise ValueError(
                 "Send max_pages or page_ranges, not both "
@@ -333,6 +362,8 @@ def register(mcp: FastMCP) -> None:
             request["language"] = language
         if include_evidence:
             request["output"] = {"include_evidence": True}
+        if document_ref:
+            return await _run_document_ref_job(ctx, sc, document_ref, request, include_details)
         return await _run_results_job(
             ctx,
             sc,
@@ -359,8 +390,8 @@ def register(mcp: FastMCP) -> None:
             "from GET /doc-ai/v1/job/{job_id}/results. `completed` means processing "
             "finished, not that every segment passed review — check each segment's "
             "review_required.\n\n"
-            "Limits: 500 pages, 10 documents per request, up to 200 categories, 512 MB per "
-            "document. PDF, PNG, JPEG or TIFF."
+            "Limits: 500 pages, up to 200 categories, 512 MiB per document (files over ~90 MiB are "
+            "sent through the upload flow automatically). PDF, PNG, JPEG or TIFF."
         ),
     )
     async def sarvam_vision_split(
@@ -541,14 +572,18 @@ async def _run_results_job(
         filename=filename,
     ) as doc:
         with measure_tool() as metrics:
-            with doc.open("rb") as fh:
+            request_part = (None, json.dumps(request), "application/json")
+            if doc.stat().st_size > DIRECT_UPLOAD_MAX_BYTES:
+                upload_id = await _upload_large_file(ctx, sc, doc, metrics)
                 created, call = await sc.client.post_multipart(
-                    path,
-                    files={
-                        "file": (doc.name, fh, _guess_doc_mime(doc)),
-                        "request": (None, json.dumps(request), "application/json"),
-                    },
+                    path, data={"upload_ids": upload_id}, files={"request": request_part},
                 )
+            else:
+                with doc.open("rb") as fh:
+                    created, call = await sc.client.post_multipart(
+                        path,
+                        files={"file": (doc.name, fh, _guess_doc_mime(doc)), "request": request_part},
+                    )
             metrics.merge(call)
             job_id = created["job_id"]
             status = await _poll_job(ctx, sc, job_id, metrics)
@@ -560,6 +595,31 @@ async def _run_results_job(
                 )
                 metrics.merge(call)
 
+    return _results_payload(job_id, status, results, metrics)
+
+
+async def _run_document_ref_job(
+    ctx: Context, sc: Any, document_ref: str, request: dict[str, Any], include_details: bool,
+) -> dict[str, Any]:
+    """Classify a Split child document: JSON body with input.document_ref, no file."""
+    with measure_tool() as metrics:
+        created, call = await sc.client.post_json(
+            CLASSIFY_PATH, json_body={"input": {"document_ref": document_ref}, **request},
+        )
+        metrics.merge(call)
+        job_id = created["job_id"]
+        status = await _poll_job(ctx, sc, job_id, metrics)
+        results = None
+        if str(status.get("status", "")).lower() in {"completed", "partially_completed"}:
+            results, call = await sc.client.get_json(
+                f"{DOC_AI_BASE}/{job_id}/results",
+                params={"include": "details"} if include_details else None,
+            )
+            metrics.merge(call)
+    return _results_payload(job_id, status, results, metrics)
+
+
+def _results_payload(job_id: str, status: dict[str, Any], results: Any, metrics: Any) -> dict[str, Any]:
     body = results if isinstance(results, dict) else {}
     result = body.get("result")
     return {
@@ -569,8 +629,34 @@ async def _run_results_job(
         "review_required": result.get("review_required") if isinstance(result, dict) else None,
         "result": result,
         "raw": results,
+        **_job_error(status),
         "observability": metrics.to_response_block(),
     }
+
+
+async def _upload_large_file(ctx: Context, sc: Any, doc: Path, metrics: Any) -> str:
+    """POST /doc-ai/v1/job/upload, PUT the file to the returned URL, return the upload_id."""
+    mime = _guess_doc_mime(doc)
+    await ctx.info(f"{doc.name} is over the direct-upload cap; using the Document AI upload flow…")
+    slot, call = await sc.client.post_json(UPLOAD_PATH, json_body={"content_type": mime})
+    metrics.merge(call)
+    method = str(slot.get("method") or "PUT").upper()
+    if method != "PUT":
+        raise RuntimeError(f"Document AI upload slot asked for {method}; only PUT is supported.")
+    # Send exactly the headers the slot returned (Content-Type when we set content_type).
+    headers = {str(k): str(v) for k, v in (slot.get("headers") or {}).items()}
+    await sc.client.put_external(slot["url"], doc.read_bytes(), headers=headers)
+    return str(slot["upload_id"])
+
+
+def _job_error(status: dict[str, Any]) -> dict[str, Any]:
+    """The failure reason from a status body: top-level `error` (Split/Classify) or
+    `documents[].error` (Parse/Extract). Empty when the job didn't fail."""
+    if isinstance(status.get("error"), dict):
+        return {"error": status["error"]}
+    docs = status.get("documents") if isinstance(status.get("documents"), list) else []
+    errors = [d["error"] for d in docs if isinstance(d, dict) and d.get("error")]
+    return {"error": errors[0] if len(errors) == 1 else errors} if errors else {}
 
 
 async def _poll_job(ctx: Context, sc: Any, job_id: str, metrics: Any) -> dict[str, Any]:

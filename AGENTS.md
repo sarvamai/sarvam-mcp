@@ -48,12 +48,14 @@ These tools return documentation, code snippets, API reference, and project temp
 > - Use Sarvam → `sarvam_tools_*`
 > - Write code that uses Sarvam → `sarvam_code_*`
 
+**Voice Agents (Samvaad) are out of scope.** Building, deploying, testing or analysing Voice Agents — agents, phone numbers, campaigns, evals, boards, call analytics — goes through Sarvam's separate hosted Voice Agents MCP at `https://mcp.sarvam.ai/voice-agents` (OAuth via Sarvam SSO), not this server. `sarvam_tools_voice` is a single-turn file demo, not a Voice Agent.
+
 ## Authentication
 
 Authentication uses **API keys**.
 
 - **Setup:** Set `SARVAM_API_KEY` in the MCP client config JSON (`"env": {"SARVAM_API_KEY": "sk_..."}`), or store it in `~/.sarvam/credentials` as `api_key = sk_...`.
-- **Get a key:** Sign up / log in at [dashboard.sarvam.ai/key-management](https://dashboard.sarvam.ai/key-management) and copy your API key.
+- **Get a key:** Sign up / log in at [indus.sarvam.ai/key-management](https://indus.sarvam.ai/key-management) and copy your API key.
 - **How it works:** The server reads the key from the env var (or credentials file) at startup and sends it as `api-subscription-key` header on all outbound Sarvam API calls.
 
 If a tool returns an auth error, the user needs to check their API key is set correctly.
