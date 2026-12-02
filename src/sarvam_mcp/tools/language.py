@@ -50,10 +50,10 @@ def register(mcp: FastMCP) -> None:
             "call outside this tool (404, first observed 2026-08-13) and via Sarvam's "
             "own SDK release notes, which describe the removal as deliberate, not an "
             "outage. Calling this tool raises immediately instead of making a doomed "
-            "network round trip. There is no direct 1:1 replacement for typed-question "
-            "text analysis; for document/text extraction, check whether "
-            "'SarvamParse' (a new lightweight beta endpoint) fits your use case — "
-            "see docs.sarvam.ai for current availability and request shape."
+            "network round trip. Replacements: sarvam_tools_prism_decide for "
+            "yes/no, choice and score questions over text (Decisions API); "
+            "sarvam_tools_llm_complete or sarvam_tools_chat_v2_complete for free-text "
+            "answers; sarvam_tools_vision_extract for typed fields from a document."
         ),
     )
     async def sarvam_text_analytics(
@@ -71,7 +71,8 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         raise RuntimeError(
             "/text-analytics was permanently removed by Sarvam (not a transient "
-            "outage) — this tool no longer attempts the call. See "
-            "docs.sarvam.ai for 'SarvamParse' (beta), which may cover your use case, "
-            "or dashboard.sarvam.ai for current API availability."
+            "outage) — this tool no longer attempts the call. Use "
+            "sarvam_tools_prism_decide for yes/no, choice and score questions, "
+            "sarvam_tools_llm_complete for free-text answers, or "
+            "sarvam_tools_vision_extract for typed fields from a document."
         )

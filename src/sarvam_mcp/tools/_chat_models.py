@@ -58,6 +58,35 @@ PROVISIONED_MODELS: dict[str, str] = {
 # --- capability tables (docs "V2 feature support" + "V2 behaviour notes") --------------------
 NO_LOGPROBS_CHAT = frozenset({"glm5.3", "kimi-k3.1-pro"})  # chat: 400
 NO_LOGPROBS_RESPONSES = frozenset({"glm5.3", "gemma4", "kimi-k3.1-pro"})  # responses: 400
+
+# Sampling fields that return 400 (model pages' "supported parameters" tables, 2026-12-02).
+NO_TOP_K_CHAT = frozenset({"glm5.3", "kimi-k3.1-pro"})
+# On Responses the -interactive DeepSeek variant accepts top_k; the standard one does not.
+NO_TOP_K_RESPONSES = frozenset({"glm5.3", "kimi-k3.1-pro", "deepseekv4.1-flash-1017", "qwen38-27b"})
+NO_MIN_P = frozenset({"kimi-k3.1-pro"})
+NO_SEED = frozenset({"kimi-k3.1-pro"})
+# Chat Completion V2 rejects the `developer` role here (Responses accepts it).
+NO_DEVELOPER_ROLE_CHAT = frozenset({"qwen38-27b"})
+
+
+def check_v2_sampling(
+    model: str,
+    *,
+    seed: int | None = None,
+    top_k: int | None = None,
+    extra_body: dict | None = None,
+    api: Literal["chat", "responses"] = "chat",
+) -> None:
+    """Raise before the call on sampling fields the model's docs say return 400."""
+    extra = extra_body or {}
+    no_top_k = NO_TOP_K_RESPONSES if api == "responses" else NO_TOP_K_CHAT
+    where = "the Responses API" if api == "responses" else "Chat Completion V2"
+    if (top_k is not None or "top_k" in extra) and model in no_top_k:
+        raise ValueError(f"top_k is not supported for {model} on {where} (400) — omit it.")
+    if "min_p" in extra and model in NO_MIN_P:
+        raise ValueError(f"min_p is not supported for {model} (400) — omit it.")
+    if (seed is not None or "seed" in extra) and model in NO_SEED:
+        raise ValueError(f"seed is not supported for {model} (400); its outputs are not reproducible.")
 CANNOT_DISABLE_THINKING = frozenset({"glm5.3", "glm5.3-flash", "kimi-k3.1-pro"})
 STOP_MAX_FOUR = frozenset({"sarvam-105b", "glm5.3", "gemma4"})  # >4 -> 400; others accept more
 SESSION_AFFINITY_MODELS = frozenset({"gemma4"})  # header ignored elsewhere

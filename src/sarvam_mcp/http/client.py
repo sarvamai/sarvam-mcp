@@ -21,6 +21,7 @@ from sarvam_mcp.http.errors import (
     SarvamAuthError,
     SarvamBadRequestError,
     SarvamConnectionError,
+    SarvamForbiddenError,
     SarvamQuotaError,
     SarvamRateLimitError,
 )
@@ -230,8 +231,11 @@ class SarvamClient:
                 params=params,
                 headers=auth_headers,
             )
-            # Trigger retry for transient 5xx via raise_for_status.
-            if resp.status_code in (500, 502, 503, 504):
+            # Trigger retry for transient 5xx and retryable 429s via raise_for_status.
+            if resp.status_code in (500, 502, 503, 504) or (
+                resp.status_code == 429
+                and _extract_error_code(resp.text) not in NON_RETRYABLE_429_CODES
+            ):
                 resp.raise_for_status()
             return resp
 
@@ -270,25 +274,77 @@ class SarvamClient:
     ) -> None:
         body_text = response.text
         message = _extract_error_message(body_text) or response.reason_phrase
+        code = _extract_error_code(body_text)
+        if code and code not in message:
+            message = f"{message} ({code})"
         kwargs = dict(
             status_code=response.status_code,
             request_id=metrics.request_id,
             body=body_text,
+            code=code,
         )
-        if response.status_code in (401, 403):
+        if response.status_code == 401 or (
+            response.status_code == 403 and (code is None or code in AUTH_ERROR_CODES)
+        ):
             raise SarvamAuthError(message, **kwargs)
+        if response.status_code == 403:
+            raise SarvamForbiddenError(
+                f"{message} — your API key is valid, but this account isn't allowed to do "
+                "this. Changing the key won't help.",
+                **kwargs,
+            )
         if response.status_code == 402:
             raise SarvamQuotaError(
                 f"{message} — Sarvam credits are exhausted. Add credits or upgrade "
-                "your plan at https://dashboard.sarvam.ai (billing).",
+                "your plan at https://indus.sarvam.ai/billing.",
                 **kwargs,
             )
         if response.status_code == 400:
             raise SarvamBadRequestError(message, **kwargs)
         if response.status_code == 429:
             retry_after = _maybe_float(response.headers.get("retry-after"))
-            raise SarvamRateLimitError(message, retry_after=retry_after, **kwargs)
+            hint = _RATE_LIMIT_HINTS.get(code or "", _RATE_LIMIT_HINTS["rate_limit_exceeded_error"])
+            raise SarvamRateLimitError(f"{message} — {hint}", retry_after=retry_after, **kwargs)
         raise SarvamAPIError(message, **kwargs)
+
+
+# 403 codes that mean "bad or missing key" (docs: everything else on 403 is
+# forbidden-but-authenticated, e.g. TIER_LIMIT_REACHED).
+AUTH_ERROR_CODES = frozenset({"invalid_api_key_error", "invalid_subscription_key", "UNAUTHORIZED"})
+
+# 429 codes that retrying will not clear.
+NON_RETRYABLE_429_CODES = frozenset({"seat_budget_exhausted_error"})
+
+_RATE_LIMIT_HINTS = {
+    "rate_limit_exceeded_error": (
+        "your account hit its per-minute limit (see sarvam_code_rate_limits). "
+        "Retried with backoff; wait and try again."
+    ),
+    "model_rate_limit_exceeded_error": (
+        "the model or its upstream provider is saturated — this is not your quota. "
+        "Retried with backoff; try again shortly."
+    ),
+    "seat_budget_exhausted_error": (
+        "a seat in your organisation has used its spend budget. Top up or raise the "
+        "budget; retrying will not help."
+    ),
+    "audio_duration_busy_error": (
+        "the gateway is busy reading audio duration. Retried; try again after a short delay."
+    ),
+}
+
+
+def _extract_error_code(body_text: str) -> str | None:
+    """The API's ``error.code`` (or top-level ``code``), if the body is JSON."""
+    try:
+        payload = json.loads(body_text) if body_text else None
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    code = error.get("code") if isinstance(error, dict) else payload.get("code")
+    return code if isinstance(code, str) and code else None
 
 
 def _extract_error_message(body_text: str) -> str | None:

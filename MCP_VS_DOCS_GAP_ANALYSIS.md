@@ -369,7 +369,7 @@ Billing: per minute incl. silence; failed or degraded calls are not billed.
 5. **`sarvam_code_recommend_model`** (documented in the official MCP page) must learn the new LLMs, Dictate, and voice cloning.
 6. **`sarvam_code_snippet`** — add snippets for Chat V2, Responses, Dictate, voice cloning; the Python SDK minimum versions cited in docs (`sarvamai>=0.1.45` Py / `>=1.1.18` TS for noise removal; keyterms `>=0.1.33a1`).
 7. **README / AGENTS.md:** fix "LLM (30B / 105B)", "Text Analytics", "Exposes every public Sarvam API" (no longer true), free-credit figure, and add a pointer to the hosted Voice Agents MCP.
-8. **Dashboard link:** docs now use `indus.sarvam.ai/key-management`; MCP and AGENTS.md use `dashboard.sarvam.ai`. 🔎 confirm which is canonical.
+8. **Dashboard link:** ✅ resolved 2026-12-02 — `indus.sarvam.ai` is canonical. `dashboard.sarvam.ai/key-management` returns a 308 permanent redirect to `indus.sarvam.ai/key-management`, and 56 docs pages use the `indus` URL. The MCP, README, AGENTS.md, `server.json` and the website now all use `indus.sarvam.ai`. One docs page still has the old domain (`api/cookbook/guides/support-voice-notes`); fix it in the docs repo.
 9. **Docs-reported env vars** (`SARVAM_API_BASE_URL`, `SARVAM_MCP_BASE_PATH`, `SARVAM_AUDIO_OUTPUT_MODE`) — verify they match `config.py`.
 10. **Docs MCP page lists 35 tools + 1 stub**; the official page should be updated when new tools ship.
 

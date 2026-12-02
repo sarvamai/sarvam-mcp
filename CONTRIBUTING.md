@@ -6,7 +6,7 @@ Thanks for wanting to contribute! This guide gets you from zero to a running dev
 
 - Python 3.11+
 - uv (recommended) or pip
-- A Sarvam API key from `dashboard.sarvam.ai/key-management`
+- A Sarvam API key from `indus.sarvam.ai/key-management`
 
 ## Setup
 

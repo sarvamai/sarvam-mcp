@@ -24,6 +24,7 @@ from sarvam_mcp.tools._chat_models import (
     NO_LOGPROBS_RESPONSES,
     RESPONSES_EFFORTS,
     V2ChatModel,
+    check_v2_sampling,
     is_provisioned,
     provisioned_access_error,
     provisioned_note,
@@ -72,8 +73,7 @@ def _validate(
                 f"(got {reasoning_effort!r}). glm5.3/glm5.3-flash reject the literal 'max'; omit "
                 "the field to get their default."
             )
-    if top_k is not None and model == "glm5.3":
-        raise ValueError("top_k is not supported on the Responses route for glm5.3 (400).")
+    check_v2_sampling(model, top_k=top_k, api="responses")
     if (top_logprobs is not None or include) and model in NO_LOGPROBS_RESPONSES:
         raise ValueError(f"{model} rejects logprobs/top_logprobs on the Responses API (400).")
 
@@ -106,7 +106,13 @@ def register(mcp: FastMCP) -> None:
         max_output_tokens: int | None = Field(default=None, ge=1),
         temperature: float | None = Field(default=None, ge=0.0, le=2.0),
         top_p: float | None = Field(default=None, gt=0.0, le=1.0),
-        top_k: int | None = Field(default=None, ge=-1, description="Not supported on glm5.3."),
+        top_k: int | None = Field(
+            default=None, ge=-1,
+            description=(
+                "400 on glm5.3, kimi-k3.1-pro, qwen38-27b and deepseekv4.1-flash-1017 "
+                "(the -interactive variant accepts it)."
+            ),
+        ),
         frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         presence_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         reasoning_effort: ResponsesEffort | None = Field(

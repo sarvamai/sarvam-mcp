@@ -22,11 +22,13 @@ from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._chat_models import (
     CANNOT_DISABLE_THINKING,
     MEDIUM_EFFORT_MODELS,
+    NO_DEVELOPER_ROLE_CHAT,
     NO_LOGPROBS_CHAT,
     SESSION_AFFINITY_MODELS,
     STOP_MAX_FOUR,
     TEXT_ONLY_MODELS,
     V2ChatModel,
+    check_v2_sampling,
     is_provisioned,
     provisioned_access_error,
     provisioned_note,
@@ -45,6 +47,11 @@ def _validate_messages(messages: list[dict[str, Any]], model: str) -> None:
         role = msg.get("role")
         if role not in _ROLES:
             raise ValueError(f"messages[{i}].role must be one of {sorted(_ROLES)}; got {role!r}.")
+        if role == "developer" and model in NO_DEVELOPER_ROLE_CHAT:
+            raise ValueError(
+                f"messages[{i}]: {model} rejects the 'developer' role on Chat Completion V2 (400) — "
+                "send these instructions with the 'system' role (Responses accepts 'developer')."
+            )
         content = msg.get("content")
         if not isinstance(content, list):
             continue
@@ -73,6 +80,8 @@ def _validate_request(
     top_k: int | None,
     response_format: dict[str, Any] | None,
     session_id: str | None,
+    seed: int | None = None,
+    extra_body: dict[str, Any] | None = None,
 ) -> list[str]:
     """Raise on combinations the API rejects; return non-fatal warnings."""
     warnings: list[str] = []
@@ -102,8 +111,7 @@ def _validate_request(
         raise ValueError("top_logprobs takes effect only with logprobs=True.")
     if top_k == 0:
         raise ValueError("top_k=0 is rejected; use -1 to disable or a value >= 1.")
-    if top_k is not None and model == "glm5.3":
-        raise ValueError("top_k is not supported on glm5.3.")
+    check_v2_sampling(model, seed=seed, top_k=top_k, extra_body=extra_body)
     if model == "qwen38-27b" and response_format and reasoning_effort != "none":
         raise ValueError(
             "qwen38-27b structured output needs reasoning_effort='none' (with thinking on the "
@@ -174,7 +182,9 @@ def register(mcp: FastMCP) -> None:
             ),
         ),
         stop: str | list[str] | None = Field(default=None, description="Stop sequence(s)."),
-        seed: int | None = Field(default=None, description="OpenAI-SDK compatibility only."),
+        seed: int | None = Field(
+            default=None, description="OpenAI-SDK compatibility only. Rejected by kimi-k3.1-pro (400).",
+        ),
         frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         presence_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         tools: list[dict[str, Any]] | None = Field(
@@ -227,6 +237,8 @@ def register(mcp: FastMCP) -> None:
             top_k=top_k,
             response_format=response_format,
             session_id=session_id,
+            seed=seed,
+            extra_body=extra_body,
         )
         if tool_choice == "required" and not tools:
             raise ValueError("tool_choice='required' needs at least one tool (400 otherwise).")

@@ -52,6 +52,16 @@ EXPECTED_TOOLS = {
     "sarvam_tools_dub",
     "sarvam_tools_localize",
     "sarvam_tools_recall",
+    # Build-time helpers
+    "sarvam_code_api_reference",
+    "sarvam_code_languages",
+    "sarvam_code_speakers",
+    "sarvam_code_pricing",
+    "sarvam_code_rate_limits",
+    "sarvam_code_integration",
+    "sarvam_code_snippet",
+    "sarvam_code_recommend_model",
+    "sarvam_code_validate_request",
 }
 
 

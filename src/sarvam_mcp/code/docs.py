@@ -30,6 +30,7 @@ EndpointPath = Literal[
     "/speech-to-text/job/v1",
     "/speech-to-text-realtime/ws",
     "/text-to-speech",
+    "/text-to-speech/stream",
     "/translate",
     "/transliterate",
     "/text-lid",
@@ -49,6 +50,7 @@ EndpointPath = Literal[
     "/doc-ai/v1/job/extract",
     "/doc-ai/v1/job/classify",
     "/doc-ai/v1/job/split",
+    "/doc-ai/v1/job/upload",
     "/translate/document/jobs",
     "/dubbing/jobs",
     "/text-to-speech/pronunciation-dictionary",
@@ -140,7 +142,7 @@ def register(mcp: FastMCP) -> None:
             "per-page services carry rates for the Pay-as-you-go, Pro, Growth (and where published, Business) "
             "plans; token models carry input / cached-input / output per 1M tokens. Pass `plan` to get just "
             "that plan's rate. Also returns plan fees and the deprecated-model list. Confirm live rates at "
-            "https://dashboard.sarvam.ai before quoting."
+            "https://indus.sarvam.ai/pricing before quoting."
         ),
     )
     async def sarvam_code_pricing(
@@ -199,8 +201,8 @@ def register(mcp: FastMCP) -> None:
         name="sarvam_code_rate_limits",
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
-            "Published per-plan rate limits (Pay-as-you-go / Pro / Growth) for a Sarvam API, or all if omitted — "
-            "STT, TTS, Dictate, voice cloning, translate, LLMs, dubbing, Document AI. Keys: stt_rest, stt_batch, "
+            "Published per-plan rate limits (Pay-as-you-go / Pro / Growth / Business) for a Sarvam API, or all if "
+            "omitted — STT, TTS, Dictate, voice cloning, translate, LLMs, Prism/Clef/embeddings, dubbing, Document AI. Keys: stt_rest, stt_batch, "
             "tts_websocket, dictate_clip, llm_sarvam_105b, doc_ai_extract, … Use these to size retry/backoff and "
             "concurrency. 429 = rate limited, 503 = load shedding, 402 = credits exhausted."
         ),
@@ -222,3 +224,44 @@ def register(mcp: FastMCP) -> None:
                 }
             return {"api": api, "found": True, **entry, "disclaimer": _data.RATE_LIMITS_DISCLAIMER}
         return {"limits": _data.RATE_LIMITS, "disclaimer": _data.RATE_LIMITS_DISCLAIMER}
+
+    @mcp.tool(
+        name="sarvam_code_integration",
+        description=(
+            "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
+            "How to wire Sarvam into a framework, migrate from another provider, or self-host. "
+            "`name` is one of: integrations — livekit, pipecat, vapi, twilio, exotel, vobiz, langchain, "
+            "vercel-ai-sdk, n8n, openai-sdk; migrations — elevenlabs, cartesia, deepgram, gemini, "
+            "openai-compatible (returns a parameter map); or 'self-hosted' (Amazon SageMaker). Returns the "
+            "package to install, recommended settings, known pitfalls and the docs pages. Omit `name` to list them."
+        ),
+    )
+    async def sarvam_code_integration(
+        ctx: Context,
+        name: str | None = Field(
+            default=None,
+            description="e.g. 'livekit', 'pipecat', 'langchain', 'elevenlabs', 'deepgram', 'self-hosted'. Omit to list.",
+        ),
+    ) -> dict[str, Any]:
+        key = (name or "").strip().lower().replace(" ", "-")
+        if not key:
+            return {
+                "integrations": sorted(_data.INTEGRATIONS),
+                "migrations": sorted(_data.MIGRATIONS),
+                "self_hosted": "self-hosted",
+            }
+        if key in _data.INTEGRATIONS:
+            return {"name": key, "type": "integration", "found": True, **_data.INTEGRATIONS[key]}
+        migration_key = key.removeprefix("from-")
+        if migration_key in _data.MIGRATIONS:
+            return {
+                "name": migration_key, "type": "migration", "found": True,
+                **_data.MIGRATIONS[migration_key],
+                "shared_notes": _data.SHARED_MIGRATION_NOTES,
+            }
+        if key in {"self-hosted", "selfhosted", "sagemaker", "aws", "on-prem", "vpc"}:
+            return {"name": "self-hosted", "type": "self-hosted", "found": True, **_data.SELF_HOSTED}
+        return {
+            "name": name, "found": False,
+            "available": sorted(_data.INTEGRATIONS) + sorted(_data.MIGRATIONS) + ["self-hosted"],
+        }
