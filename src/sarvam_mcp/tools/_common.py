@@ -180,7 +180,7 @@ SarvamLLM = Literal["sarvam-105b", "sarvam-105b-conversations"]
 
 # Chat Completion V2 (`/v2/chat/completions`, GA since 2026-10-20) serves the
 # Sarvam models plus open-weight "Token Factory" models. Provisioned-throughput
-# models (deepseekv4-pro, kimi-k3.1-pro, qwen38-27b) only work for orgs Sarvam
+# models (deepseekv4-pro, kimi-k3.1-pro) only work for orgs Sarvam
 # has enabled: deepseekv4-pro returns 400, the others 404, without access.
 # Source: docs.sarvam.ai/api-reference/chat/chat-completions-v2 (case-sensitive IDs).
 ChatModel = Literal[
