@@ -8,13 +8,16 @@ coverage; use Mayura via the `model` arg if you need colloquial mode.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from pathlib import Path
 from typing import Any, get_args
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, ready_ctx
 from sarvam_mcp.workflows._helpers import translate_text
@@ -37,7 +40,11 @@ def register(mcp: FastMCP) -> None:
             "the language code as suffix (e.g. `messages.en.json` → "
             "`messages.hi-IN.json`).\n\n"
             "For repos with many files, call this tool once per locale file. "
-            "Skips non-string leaves (numbers, booleans, etc.) untouched."
+            "Skips non-string leaves (numbers, booleans, etc.) untouched.\n\n"
+            "One /translate call per string, so a big file can hit your plan's rate limit "
+            "(Pay-as-you-go: 60 req/min). Set `requests_per_minute` to pace the calls. If the API "
+            "still fails partway, the strings translated so far are written anyway (the rest stay "
+            "in the source language) and the result says where it stopped."
         ),
     )
     async def sv_localize(
@@ -70,6 +77,13 @@ def register(mcp: FastMCP) -> None:
             le=2000,
             description="Hard cap on values translated per call.",
         ),
+        requests_per_minute: int | None = Field(
+            default=None, ge=1, le=4000,
+            description=(
+                "Pace /translate calls to stay under your plan's limit (e.g. 60 on Pay-as-you-go). "
+                "Omit to send as fast as responses come back."
+            ),
+        ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         src = Path(source_path).expanduser()
@@ -81,6 +95,9 @@ def register(mcp: FastMCP) -> None:
         )
         if not output_path and (out_path.exists() or out_path.is_symlink()):
             raise FileExistsError(f"Default output already exists: {out_path}. Specify output_path.")
+
+        pace = _Pacer(requests_per_minute)
+        failure: SarvamAPIError | None = None
 
         with measure_tool() as metrics:
             if src.suffix.lower() == ".json":
@@ -94,27 +111,41 @@ def register(mcp: FastMCP) -> None:
                     )
 
                 await ctx.info(f"Translating {len(strings)} strings…")
+                count = 0
                 for i, (path_parts, value) in enumerate(strings):
-                    translated = await translate_text(
-                        sc,
-                        value,
-                        source_language_code=source_language_code,
-                        target_language_code=target_language_code,
-                        model=model,
-                        metrics=metrics,
-                    )
-                    _set_path(data, path_parts, translated)
+                    await pace.wait()
+                    try:
+                        translated = await translate_text(
+                            sc,
+                            value,
+                            source_language_code=source_language_code,
+                            target_language_code=target_language_code,
+                            model=model,
+                            metrics=metrics,
+                        )
+                    except SarvamAPIError as exc:
+                        failure = exc
+                        break
+                    count = i + 1
+                    if not path_parts:
+                        data = translated  # top-level JSON string (#125)
+                    else:
+                        _set_path(data, path_parts, translated)
                     if (i + 1) % 25 == 0:
                         await ctx.report_progress(i + 1, len(strings))
 
                 output = json.dumps(data, indent=2, ensure_ascii=False)
-                count = len(strings)
+                total = len(strings)
             else:
                 # Treat as `key=value` lines, preserving comments + blank lines.
                 lines = src.read_text().splitlines()
                 count = 0
+                total = 0
                 out_lines: list[str] = []
                 for raw in lines:
+                    if failure is not None:
+                        out_lines.append(raw)  # keep the rest untranslated
+                        continue
                     if "=" not in raw or raw.lstrip().startswith("#"):
                         out_lines.append(raw)
                         continue
@@ -126,14 +157,21 @@ def register(mcp: FastMCP) -> None:
                     if count >= max_strings:
                         out_lines.append(raw)
                         continue
-                    translated = await translate_text(
-                        sc,
-                        value,
-                        source_language_code=source_language_code,
-                        target_language_code=target_language_code,
-                        model=model,
-                        metrics=metrics,
-                    )
+                    total += 1
+                    await pace.wait()
+                    try:
+                        translated = await translate_text(
+                            sc,
+                            value,
+                            source_language_code=source_language_code,
+                            target_language_code=target_language_code,
+                            model=model,
+                            metrics=metrics,
+                        )
+                    except SarvamAPIError as exc:
+                        failure = exc
+                        out_lines.append(raw)
+                        continue
                     out_lines.append(f"{key}= {translated}")
                     count += 1
                 output = "\n".join(out_lines) + "\n"
@@ -142,10 +180,23 @@ def register(mcp: FastMCP) -> None:
             with out_path.open("w" if output_path else "x") as output_file:
                 output_file.write(output)
 
+        partial: dict[str, Any] = {}
+        if failure is not None:
+            partial = {
+                "complete": False,
+                "strings_remaining": total - count,
+                "error": str(failure),
+                "next_steps": (
+                    "The output file holds the strings translated so far; the rest are still in the "
+                    "source language. Once the limit refills, run again on the source file with "
+                    "requests_per_minute set (e.g. 60 on Pay-as-you-go)."
+                ),
+            }
         return {
             "source_path": str(src),
             "output_path": str(out_path),
             "strings_translated": count,
+            **partial,
             "source_language": source_language_code,
             "target_language": target_language_code,
             "model": model,
@@ -154,6 +205,22 @@ def register(mcp: FastMCP) -> None:
 
 
 # ----- helpers -------------------------------------------------------------
+
+
+class _Pacer:
+    """Space calls evenly to stay under a requests-per-minute limit."""
+
+    def __init__(self, per_minute: int | None) -> None:
+        self.interval = 60.0 / per_minute if per_minute else 0.0
+        self.last = 0.0
+
+    async def wait(self) -> None:
+        if not self.interval:
+            return
+        delay = self.last + self.interval - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        self.last = time.monotonic()
 
 
 def _default_output_path(src: Path, target: str) -> Path:
@@ -176,6 +243,8 @@ def _collect_strings(node: Any, path: list[str | int], out: list[tuple[list[str 
 
 
 def _set_path(root: Any, path: list[str | int], value: str) -> None:
+    if not path:  # root document is itself a string (#125)
+        raise ValueError("_set_path called with an empty path; handle root strings in the caller")
     cursor = root
     for key in path[:-1]:
         cursor = cursor[key]

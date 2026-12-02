@@ -9,6 +9,7 @@ Update cadence: bump these any time Sarvam adds a model/speaker/language
 or changes pricing. CI will surface a diff in PR review.
 
 Last verified live against api.sarvam.ai: 2026-10-06.
+Docs-synced (not live-tested): 2026-11-23 — pricing, rate limits, Chat V2, Responses, Dictate, voice cloning.
 """
 
 from __future__ import annotations
@@ -214,15 +215,17 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "request_body": {
             "text":                 "str, required — text to synthesize, max 2500 characters",
             "inputs":               "list[str] (legacy alternative to `text`) — each item max 500 characters; prefer `text`",
-            "target_language_code": "str, required — one of TTS-supported codes",
+            "language_code":        "str, required — one of the 11 TTS codes (documented field name; the older `target_language_code` spelling appears in existing code)",
             "speaker":              "str, required — must be compatible with chosen model",
             "model":                "str — 'bulbul:v3' (default) | 'bulbul:v4-flash'",
-            "speech_sample_rate":   "int — 8000|16000|22050|24000|32000|44100|48000",
-            "output_audio_codec":   "str (optional) — wav (default) | mp3 | aac | flac | linear16 | mulaw | opus (opus needs 8000/12000/16000/24000/48000 Hz)",
+            "speech_sample_rate":   "int, default 22050 — REST: 8000|16000|22050|24000|32000|44100|48000; streaming: 8000|16000|22050|24000 only",
+            "output_audio_codec":   "str (optional) — wav (default) | mp3 | aac | flac | linear16 | mulaw | alaw | opus (opus needs 8000/16000/24000/48000 Hz; 22050 -> 400). HTTP stream default is mp3",
+            "temperature":          "float 0.01-1.0, default 0.6 — randomness/expressiveness",
+            "enable_cached_responses": "bool (beta, default false) — behaviour not guaranteed",
             "pace":                 "float, 0.5 to 2.0 (default 1)",
             "pitch":                "float (optional), -0.5 to 0.5",
             "loudness":             "float (optional), 0.1 to 2.5",
-            "enable_preprocessing": "bool — normalize numbers/dates/code-mix",
+            "enable_preprocessing": "bool, default false — normalize English words and numeric entities (accepted on both models)",
             "dict_id":              "str (optional) — pronunciation dictionary ID to apply",
         },
         "response": {
@@ -236,8 +239,10 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "rejects v3 names. Both models accept `pitch`, `loudness` and `pace` "
             "(live-confirmed 2026-10-06; the earlier 'v3 rejects pitch/loudness' "
             "behavior is gone) and out-of-range values return 400. "
-            "`temperature` is silently ignored on v4-flash. Max input length: "
-            "2500 characters via `text` (the legacy `inputs` array caps each item at "
+            "`temperature` (0.01-1.0, default 0.6) is documented for both models (an earlier live check "
+            "found it ignored on v4-flash — verify). Max input length: "
+            "2500 characters via `text` (REST), 3500 per HTTP-stream request, 2500 per WebSocket message "
+            "(the legacy `inputs` array caps each item at "
             "500 — live-confirmed 2026-10-06). v4-flash: no SSML, native-script text recommended "
             "(romanised Indic degrades quality); also served by HTTP streaming "
             "(POST /text-to-speech/stream) and the WebSocket below."
@@ -253,22 +258,27 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "model":             "str — saaras:v4 (latest) | saaras:v3",
             "mode":              "str — transcribe (default) | translate | verbatim | translit | codemix (saaras:v3/v4 only)",
             "language_code":     "str — BCP-47 or 'unknown' for auto-detect",
-            "with_timestamps":   "bool",
+            "timestamp_granularity": "str (optional) — word (saaras:v4 only, not mode=translate) | segment. Adds `words` / `segments`",
+            "with_timestamps":   "bool — legacy segment timestamps, will be deprecated soon; use timestamp_granularity",
             "keyterms":          "JSON list, saaras:v4 only, up to 50 terms of 64 chars",
             "input_audio_codec": "str (optional) — pcm_s16le | pcm_l16 | pcm_raw (required for PCM files, 16kHz only)",
         },
         "response": {
             "transcript":           "str",
             "language_code":        "str — detected if input was 'unknown'",
-            "language_probability": "float — confidence of detected language",
-            "diarized_transcript":  "list[turn] | null",
-            "timestamps":           "list[word_ts] | null",
+            "request_id":           "str",
+            "language_probability": "float — confidence of detected language (when language_code is unknown)",
+            "words":                "list[{text, start, end}] — timestamp_granularity=word; start/end null if a word couldn't be timed",
+            "segments":             "list[{text, start, end}] — timestamp_granularity=segment",
+            "timestamps":           "{words, start_time_seconds, end_time_seconds} | null — legacy parallel lists of chunks (with_timestamps=true)",
         },
         "notes": (
             "Saaras v4 is the latest, recommended model (22 Indic languages + Global/Indian English). "
             "It supports 5 output modes via the `mode` parameter, same as v3. "
             "`keyterms` (v4 only): up to 50 domain terms, JSON-encoded array form field, "
             "64 chars max each. Speech-to-English is mode=translate on this endpoint. "
+            "Word timestamps (2026-11-26): timestamp_granularity='word' with saaras:v4 "
+            "(SDK sarvamai>=0.1.50 Python, >=1.1.23 JS). Diarization is Batch-only. "
             "For >30s audio, use /speech-to-text/job/v1. "
             "Live audio uses GET /speech-to-text-realtime/ws."
         ),
@@ -279,8 +289,8 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "content_type": "application/json",
         "request_body": {
             "job_parameters": (
-                "object, required — {model, mode, language_code, with_timestamps, "
-                "with_diarization, num_speakers, input_audio_codec, keyterms}"
+                "object, required — {model, mode, language_code, timestamp_granularity, "
+                "with_timestamps (legacy), with_diarization, num_speakers, input_audio_codec, keyterms}"
             ),
             "callback": "object (optional) — {url, auth_token} webhook, notified on completion",
         },
@@ -312,7 +322,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
     },
     "/speech-to-text-realtime/ws": {
         "method": "GET",
-        "model": "saaras:v3-realtime (default), saaras:v4",
+        "model": "saaras:v4 (default, recommended), saaras:v3-realtime (legacy)",
         "content_type": "websocket",
         "request_body": {
             "query":       "language_code (or auto), model, mode, encoding, sample_rate, stream_type",
@@ -390,8 +400,10 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "PERMANENTLY REMOVED (404 since 2026-08-13, confirmed deliberate via "
             "Sarvam's own SDK notes, not an outage) — this shape is kept only for "
             "historical reference. sarvam_tools_text_analytics raises immediately "
-            "rather than calling this. Check 'SarvamParse' (new lightweight beta "
-            "endpoint) on docs.sarvam.ai for a possible replacement."
+            "rather than calling this. Replacements: the Decisions API "
+            "(/v2/systemone, sarvam-prism or clef) for yes/no, choice and score "
+            "questions; chat completions for free-text answers; "
+            "/doc-ai/v1/job/extract for typed fields from documents."
         ),
     },
     "/v1/chat/completions": {
@@ -401,10 +413,10 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "request_body": {
             "model":             "str — 'sarvam-105b' | 'sarvam-105b-conversations'",
             "messages":          "list[{role, content}]",
-            "temperature":       "float, 0.0 to 2.0",
-            "top_p":             "float, 0.0 to 1.0",
-            "max_tokens":        "int (optional)",
-            "reasoning_effort":  "str (optional) — 'low' | 'medium' (default) | 'high'",
+            "temperature":       "float, 0.0 to 2.0 — omit to use the model default: sarvam-105b 1.0 (reasoning on) / 0.6 (reasoning off); sarvam-105b-conversations 0.6",
+            "top_p":             "float >0 to 1.0, default 1.0",
+            "max_tokens":        "int (optional), API default 2048",
+            "reasoning_effort":  "str (optional) — 'low' | 'medium' (default) | 'high'; explicit null turns reasoning OFF. sarvam-105b-conversations runs with reasoning off only — do not set a level",
             "stream":            "bool",
             "stop":              "list[str] (optional) — up to 4 sequences",
             "frequency_penalty": "float (optional), -2.0 to 2.0",
@@ -428,19 +440,18 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "whole budget was consumed by hidden reasoning. Give it real "
             "headroom (300+) or omit max_tokens; reasoning_effort='low' "
             "reduces but does not eliminate this. "
-            "There is also a /v2/chat/completions endpoint (glm5.3, gemma4, "
-            "deepseekv4-flash open-weight models) — confirmed to require beta "
-            "whitelisting from Sarvam, so most subscription keys can't call it "
-            "yet; not implemented here for that reason. Ask Sarvam for beta "
-            "access before building against it."
+            "For the open-weight models (glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017[-interactive], "
+            "deepseekv4-pro, kimi-k3.1-pro, qwen38-27b) use /v2/chat/completions, which is GA since "
+            "2026-10-20 — sarvam_tools_llm_complete routes to it automatically. n>1 returns 400 on both "
+            "endpoints since 2026-11-07. Sarvam-M and Sarvam-30B are deprecated; use sarvam-105b."
         ),
     },
     "/v2/systemone": {
         "method": "POST",
-        "model": "sarvam-prism",
+        "model": "sarvam-prism | clef",
         "content_type": "application/json",
         "request_body": {
-            "model":     "str, required — must be 'sarvam-prism' (case-sensitive)",
+            "model":     "str, required — 'sarvam-prism' (serverless) or 'clef' (Provisioned Throughput; also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
             "state":     "str | object | array, required — the input; objects/arrays are sent as compact JSON. Never truncated",
             "questions": "object, required (>=1) — your question id -> {type, instructions, criteria}. No other keys",
             "questions.*.type":         "str — noul (yes/no) | choice (pick one) | score (ordered scale), lowercase",
@@ -490,7 +501,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "notes": (
             "Full-document parse (OCR). Poll GET /doc-ai/v1/job/{job_id}/status, then "
             "GET /doc-ai/v1/job/{job_id}/download-url. "
-            "Limits: 30 pages per PDF, 30 images per ZIP, 200 MB."
+            "Limit: 20 pages per request (PDF, or ZIP of JPG/PNG pages). GET /doc-ai/v1/capabilities returns the live limits."
         ),
     },
     "/doc-ai/v1/job/extract": {
@@ -503,11 +514,17 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "config_id":     "str — alternative to schema",
             "language":      "str — BCP-47",
             "output_format": "str — json | csv | xlsx",
+            "mode":          "str — basic (default) | advanced (second whole-document pass; slower, ₹2.50 vs ₹1.00 per page)",
+            "classification": "NOT supported on Extract — true returns 400 CLASSIFICATION_NOT_SUPPORTED; use /doc-ai/v1/job/classify",
+            "model":         "str — sarvam-vision-v1",
         },
         "response": {"job_id": "str", "status": "str"},
         "notes": (
-            "Schema extraction. Poll status, then GET /doc-ai/v1/job/{job_id}/results. "
-            "Limits: 20 pages per PDF, 20 images per ZIP, 200 MB."
+            "Schema extraction. Exactly one of schema / config_id. Poll status, then "
+            "GET /doc-ai/v1/job/{job_id}/results — always JSON, whatever output_format. For the CSV/XLSX "
+            "file itself call GET /doc-ai/v1/job/{job_id}/download-url (or /results?format=csv|xlsx). "
+            "On `failed`, the reason is in the status body's documents[].error {code, message, retryable}. "
+            "Limit: 500 pages per request (PDF, or ZIP of JPG/PNG pages)."
         ),
     },
     "/doc-ai/v1/job/classify": {
@@ -517,21 +534,32 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "request_body": {
             "file":        "binary, required (or upload_ids). PDF, PNG, JPEG or TIFF; repeat for up to 10 documents",
             "request":     "JSON part (application/json) — see below",
-            "request.config.scope":      "str — document (default) | page",
-            "request.config.categories": "list of {type, description}, max 20. Omit to get a suggested type",
+            "request.config.categories": "list of {type (required), description, identifier_key, positive_examples[<=8], negative_examples[<=8]}, up to 200. Omit to let the API read types from instructions or suggest one",
+            "request.config.instructions": "str, up to 8,000 chars",
+            "request.config.page_ranges": "str '1-3,5' or list of {start,end}. Mutually exclusive with request.max_pages (422 PAGE_SELECTION_CONFLICT)",
             "request.config.unmatched_behavior": "str — suggest_type (default) | other",
-            "request.language":          "str — BCP-47, e.g. en-IN",
-            "request.execution":         "'auto' — wait briefly and return results with HTTP 200 for a single document",
+            "request.config.label_mode":  "'single' (the only value)",
+            "request.config.review_policy.min_class_confidence": "0-1, default 0.9",
+            "request.max_pages":          "int 1-1000 — read the first N pages",
+            "request.language":           "str — BCP-47, e.g. en-IN",
+            "request.context":            "str, up to 4,000 chars",
+            "request.reasoning_input":    "auto (default) | text_only | images_for_scans | vision (image modes only where /doc-ai/v1/capabilities lists them)",
+            "request.config_id | request.processor": "saved config / published processor instead of an inline config (exactly one of config, config_id, processor)",
+            "request.output.include_evidence": "bool, default false",
+            "request.metadata / webhook_url / webhook_secret / webhook_id": "echoed back with the result / webhook delivery",
         },
         "response": {"job_id": "str", "status": "str — accepted", "status_url": "str", "results_url": "str"},
         "notes": (
-            "Labels a document, or each page, against your categories. Poll "
+            "ONE decision per document — there is no `scope` (removed 2026-11; use Split with categories "
+            "for a result per document). Poll "
             "GET /doc-ai/v1/job/{job_id}/status until completed, then GET "
             "/doc-ai/v1/job/{job_id}/results (add ?include=details for evidence). "
             "Check review_required; confidence can be null. A bundle of several "
-            "documents returns classification_status 'mixed' — split it first. "
-            "Limits: 500 pages, 10 documents per request, 20 categories, "
-            "1,000 segments, 512 MB per document."
+            "documents returns classification_status 'mixed' — split it first, then classify each "
+            "child by sending a JSON body {\"input\": {\"document_ref\": \"doc_…\"}, \"config\": {…}} "
+            "(no file). On `failed`, read the top-level `error` in the status body. "
+            "Limits: 20 pages per request, 10 documents per request, up to 200 categories. "
+            "Files: 512 MiB per document, but a request carrying `file` is capped at ~100 MiB in total — for larger files POST /doc-ai/v1/job/upload, PUT the file to the returned url, then send upload_ids."
         ),
     },
     "/doc-ai/v1/job/split": {
@@ -541,21 +569,43 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "request_body": {
             "file":    "binary, required (or upload_ids). PDF, PNG, JPEG or TIFF",
             "request": "JSON part (application/json) — see below",
-            "request.config.method": "str — semantic (default) | fixed_pages | page_ranges | triggers",
-            "request.config.pages_per_segment": "int — fixed_pages",
-            "request.config.segment_ranges":    "list of {start, end}, 1-based inclusive — page_ranges",
-            "request.config.split_on":          "list of markers {type: qr_code|barcode|blank_page|text|photo, match, ...} — triggers",
             "request.config.classify_segments": "bool, default true. Send categories when true, omit them when false",
-            "request.config.categories":        "list of {type, description}",
+            "request.config.categories":        "list of {type (required), description, identifier_key, positive_examples, negative_examples}, up to 200",
+            "request.config.instructions":      "str, up to 8,000 chars",
+            "request.config.page_ranges":       "str '1-3,5' or list of {start,end}. Default: every page",
+            "request.config.constraints.must_keep_together": "list of {start,end} page runs kept in one document",
+            "request.config.constraints.must_split_before":  "list of pages that always start a new document",
+            "request.config.review_policy.min_segment_confidence / min_class_confidence": "0-1, default 0.9",
+            "request.context / language / read_ref / config_id / processor / metadata / webhook_*": "as classify (reasoning_input: auto | text_only only)",
         },
         "response": {"job_id": "str", "status": "str — accepted", "status_url": "str", "results_url": "str"},
         "notes": (
-            "Splits a bundle into child documents, each with original page numbers and a "
+            "The model always finds the boundaries — there is NO `method`, `pages_per_segment`, "
+            "`segment_ranges`, `split_on`, `remainder`, `quality`, `output`, `budget` or `execution` "
+            "(removed 2026-11; sending them is rejected). Splits a bundle into child documents, each with original page numbers and a "
             "document_ref. Poll status, then GET /doc-ai/v1/job/{job_id}/results. "
             "'completed' does not mean every segment passed review — check each "
-            "segment's review_required. "
-            "Limits: 500 pages, 10 documents per request, 20 categories, "
-            "1,000 segments, 512 MB per document."
+            "segment's review_required. Classify a child later with its document_ref. "
+            "Limits: 500 pages, 10 documents per request, up to 200 categories. "
+            "Files: 512 MiB per document, but a request carrying `file` is capped at ~100 MiB in total — for larger files POST /doc-ai/v1/job/upload, PUT the file to the returned url, then send upload_ids."
+        ),
+    },
+    "/doc-ai/v1/job/upload": {
+        "method": "POST",
+        "content_type": "application/json",
+        "request_body": {"content_type": "str (optional) — e.g. application/pdf; echoed back in headers"},
+        "response": {
+            "upload_id": "str — use once in upload_ids",
+            "method": "str — e.g. PUT",
+            "url": "str — presigned URL (no API key)",
+            "expires_at": "str — about an hour",
+            "headers": "map — send these with the upload",
+        },
+        "notes": (
+            "Upload slot for files too large to send in `file` (~100 MiB request cap). Upload with the "
+            "returned method/url/headers before expires_at, then pass upload_ids (comma-separated) to "
+            "parse, extract, split or classify. Reusing an id returns 404 UPLOAD_NOT_FOUND; using it "
+            "before the upload finishes returns 400 UPLOAD_NOT_COMPLETED. At most 300 pending uploads."
         ),
     },
     "/translate/document/jobs": {
@@ -582,7 +632,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "request_body": {
             "src_lang":       "str, required — REST field name, not source_language_code",
             "target_langs":   "list[str], required",
-            "export_options": "list — video | audio | mp3 | srt",
+            "export_options": "list — video | audio | audio_vocals | srt | vtt (omit = dubbed MP4 only). editor_flow=true suppresses auto-export and bills 2x",
             "voice_cloning":  "bool, default true",
             "editor_flow":    "bool — keep false for API integrations",
         },
@@ -616,78 +666,615 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
     },
     "/text-to-speech/ws": {
         "method": "WebSocket",
-        "model": "bulbul:v3 | bulbul:v4-flash",
+        "model": "bulbul:v3 (default) | bulbul:v4-flash",
+        "query_params": {
+            "model": "bulbul:v3 | bulbul:v4-flash — a URL query param, ignored inside config",
+            "send_completion_event": "'true' | 'false' (default) — sends {type:event, data:{event_type:'final'}} after the last audio chunk of each flush. No effect inside config.",
+        },
+        "config": {
+            "speaker": "str — must match the model",
+            "language_code": "str — one of the 11 TTS codes (od-IN for Odia)",
+            "pitch": "float -0.5..0.5 (default 0)",
+            "pace": "float 0.5..2.0 (default 1)",
+            "loudness": "float 0.1..2.5 (default 1)",
+            "temperature": "float 0.01..1.0 (default 0.6)",
+            "speech_sample_rate": "8000 | 16000 | 22050 (default) | 24000 — above 24000 returns error 400",
+            "enable_preprocessing": "bool (default false)",
+            "output_audio_codec": "mp3 (default) | wav | linear16 | mulaw | alaw | opus | flac | aac",
+            "output_audio_bitrate": "32k..192k (default 128k)",
+            "dict_id": "str — pronunciation dictionary",
+            "min_buffer_size": "int 30..200 (default 50)",
+            "max_chunk_length": "int 50..500 (default 150)",
+        },
         "notes": (
-            "Live-confirmed 2026-08-14. Connect to "
-            "wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v3 (or bulbul:v4-flash) with header "
-            "api-subscription-key: <key>. model is a URL query param, not a "
-            "body/config field. Message sequence: send "
-            '{"type":"config","data":{"speaker","language_code","pace",'
-            '"pitch","loudness","output_audio_codec","output_audio_bitrate","min_buffer_size",'
-            '"max_chunk_length"}} first, then one or more '
-            '{"type":"text","data":{"text":...}}, then {"type":"flush"} to force '
-            "processing. Audio arrives as TEXT (JSON) frames, not binary: "
-            '{"type":"audio","data":{"content_type":...,"audio":"<base64>"}}. '
-            "There is no reliable end-of-stream event in practice — treat a "
-            "short idle period with no new frames as completion. Only the "
-            "first audio chunk carries a WAV header; concatenating chunks "
-            "in order produces a valid file, but the header's RIFF/data size "
-            "fields are streaming placeholders (0xFFFFFFFF) that must be "
-            "patched with the true length once the stream ends, or strict WAV "
-            "parsers will misread the duration."
+            "Connect to wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true "
+            "with header api-subscription-key: <key> (browsers: subprotocol api-subscription-key.<key>). "
+            "Send a config message first (sending text before config is an error), then one or more "
+            '{"type":"text","data":{"text":...}} (up to 2,500 characters each), then {"type":"flush"}. '
+            "A new config updates settings and flushes the buffer first. Audio arrives as JSON text "
+            'frames: {"type":"audio","data":{"content_type","audio":"<base64>","request_id"}}. '
+            "With send_completion_event=true, stop on the `final` event; without it you must fall back "
+            "to an idle timeout. Errors arrive as {type:error, data:{code, message}}: 422 invalid message "
+            "or setting, 400 setting rejected by the model, 408 idle (closes after 60 s — send "
+            '{"type":"ping"} to keep it open), 500 unexpected. For WAV output, only the first chunk '
+            "carries a header whose RIFF/data sizes are 0xFFFFFFFF placeholders; patch them once the "
+            "stream ends."
+        ),
+    },
+    "/text-to-speech/stream": {
+        "method": "POST",
+        "model": "bulbul:v3 (default) | bulbul:v4-flash",
+        "content_type": "application/json",
+        "auth_header": "api-subscription-key",
+        "request_body": {
+            "text": "str, required — up to 3,500 characters",
+            "language_code": "str — 11 TTS codes, default en-IN",
+            "speaker": "str — must match the model",
+            "model": "bulbul:v3 | bulbul:v4-flash",
+            "pitch / pace / loudness / temperature": "same ranges as /text-to-speech",
+            "speech_sample_rate": "8000 | 16000 | 22050 (default) | 24000 — higher rates return 400",
+            "enable_preprocessing": "bool (default false)",
+            "output_audio_codec": "mp3 (default) | wav | linear16 | mulaw | alaw | opus | flac | aac",
+            "output_audio_bitrate": "str — supported here, not on /text-to-speech",
+            "dict_id": "str — pronunciation dictionary",
+        },
+        "response": {"body": "raw audio bytes, Transfer-Encoding: chunked (audio/mpeg by default)"},
+        "notes": (
+            "HTTP streaming: play or save the response bytes as they arrive, no base64 decoding. "
+            "Differs from POST /text-to-speech: 3,500 vs 2,500 characters, raw audio vs JSON, mp3 vs "
+            "wav default, max 24000 Hz, supports output_audio_bitrate. opus works at 8000/16000/24000 Hz "
+            "only. Shares the TTS REST rate limit."
         ),
     },
 }
 
 
 # ---------------------------------------------------------------------------
-# Pricing — point estimate; PER-USER RATES MAY VARY based on plan/contract.
-# Always direct end users to https://dashboard.sarvam.ai → Billing for live.
-# Last reviewed: 2026-04-27.
+# Endpoints added after the 2026-10 docs sync (Chat V2, Responses, models,
+# Dictate, Instant Voice Cloning). Source: docs.sarvam.ai/api-reference/*,
+# reviewed 2026-11-23. Not yet live-tested against api.sarvam.ai.
 # ---------------------------------------------------------------------------
 
-PRICING: dict[str, dict[str, Any]] = {
-    "saaras:v4":            {"unit": "per minute of audio",   "tier": "billed by minute (recommended, latest)"},
-    "saaras:v3":            {"unit": "per minute of audio",   "tier": "billed by minute"},
-    "saaras:v3-realtime":   {"unit": "per minute of audio",   "tier": "billed by minute"},
-    "bulbul:v3":            {"unit": "per character",         "tier": "billed by character"},
-    "bulbul:v4-flash":      {"unit": "per character",         "tier": "billed by character (assumed same unit as bulbul:v3 — docs.sarvam.ai doesn't publish a v4-flash rate yet; confirm on dashboard.sarvam.ai)"},
-    "mayura:v1":            {"unit": "per character",         "tier": "billed by character"},
-    "sarvam-translate:v1":  {"unit": "per character",         "tier": "billed by character"},
-    "sarvam-105b":          {"unit": "per 1M tokens",         "tier": "billed by tokens (flagship). Hidden reasoning tokens count as completion tokens and are billed the same as visible output."},
-    "sarvam-105b-conversations": {"unit": "per 1M tokens",    "tier": "billed by tokens — same rate as sarvam-105b, per docs.sarvam.ai pricing page."},
-    "sarvam-vision":        {"unit": "per page",              "tier": "billed by page"},
-    "sarvam-prism":         {"unit": "per 1M input tokens",   "tier": "billed by input tokens only (output tokens are always 0). Listed at Rs. 4 per 1M input on docs.sarvam.ai; the state is counted once per request however many questions you ask."},
+API_REFERENCE.update({
+    "/v2/chat/completions": {
+        "method": "POST",
+        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b (provisioned)",
+        "content_type": "application/json",
+        "request_body": {
+            "model":              "str, required, case-sensitive (GET /v2/models lists what your key can use)",
+            "messages":           "list, required — roles system|developer|user|assistant|tool (qwen38-27b rejects developer: use system). Images only as inline data:image URIs",
+            "temperature":        "float 0-2, default 1",
+            "top_p":              "float >0..1, default 0.95",
+            "max_tokens":         "int, default 2048 (includes reasoning tokens)",
+            "reasoning_effort":   "none|low|medium|high|max — low/high/max on every reasoning model; medium on sarvam-105b, deepseek*, kimi-k3.1-pro (runs as high), qwen38-27b; none only on deepseek* and qwen38-27b (kimi-k3.1-pro 400s; glm5.3/glm5.3-flash keep thinking). Default max on glm5.3/kimi-k3.1-pro, high on glm5.3-flash/deepseek*, off on gemma4; sarvam-105b-conversations ignores it",
+            "n":                  "must be 1 (n>1 -> 400 invalid_request_error)",
+            "stop":               "str | list[str] (up to 4)",
+            "tools / tool_choice / parallel_tool_calls": "function tools only; tool_choice none|auto|required|{function}",
+            "response_format":    "json_object | json_schema (strict defaults false)",
+            "top_k":              "-1 or >=1 (0 rejected); 400 on glm5.3 and kimi-k3.1-pro",
+            "seed / min_p":       "400 on kimi-k3.1-pro (min_p via extra_body)",
+            "repetition_penalty": ">0 and <=2",
+            "logprobs / top_logprobs": "not supported on glm5.3 or kimi-k3.1-pro",
+            "stream / stream_options": "stream_options.include_usage only with stream:true",
+        },
+        "headers": "api-subscription-key (required); optional x-session-affinity for multi-turn routing",
+        "notes": (
+            "Body limit 10,485,760 bytes. Errors: 400, 402 (credits), 403 (invalid keys appear as 403), "
+            "404 (unknown model / no provisioned access), 413, 429, 502 model_call_failed, 503 model_overloaded. "
+            "PROVISIONED THROUGHPUT models (deepseekv4-pro, kimi-k3.1-pro, qwen38-27b; also clef and "
+            "embeddinggemma-2 on other endpoints) are enabled per organisation — contact Sarvam support "
+            "(support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model and your expected volume. "
+            "Without access deepseekv4-pro returns 400 invalid_request_error ('…runs on Provisioned Throughput and is not "
+            "enabled for your organisation') and is still listed by GET /v2/models; the others return 404 not_found_error "
+            "and are NOT listed. "
+            "Per-model rules: reasoning_effort none only on deepseekv4.1-flash-1017[-interactive]/deepseekv4-pro/qwen38-27b "
+            "(glm5.3, glm5.3-flash, kimi-k3.1-pro always think; gemma4 off unless set); logprobs 400 on glm5.3 and "
+            "kimi-k3.1-pro; image input (inline data: URIs only) on glm5.3-flash, gemma4, deepseekv4.1-flash-1017*, "
+            "kimi-k3.1-pro (also video), qwen38-27b; stop: sarvam-105b/glm5.3/gemma4 max 4 (400), others accept more; "
+            "only gemma4 honours x-session-affinity; qwen38-27b structured output needs reasoning_effort none; "
+            "max_tokens default 2048 on glm5.3 only (set it explicitly — reasoning counts against it); "
+            "body limit 10 MiB (32 MiB deepseekv4.1-flash-1017); auth failures are 403 not 401. "
+            "Context: sarvam-105b 128K; glm5.3/glm5.3-flash/deepseek/kimi 1M; gemma4/qwen38-27b 256K."
+        ),
+    },
+    "/v2/responses": {
+        "method": "POST",
+        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4-pro | kimi-k3.1-pro | qwen38-27b (provisioned models need org access — contact Sarvam support)",
+        "content_type": "application/json",
+        "request_body": {
+            "model":             "str, required",
+            "input":             "str | list of items, required",
+            "instructions":      "str",
+            "max_output_tokens": "int — no default cap; always set it",
+            "reasoning":         "{effort: none|low|medium|high|max (per model), summary: auto|detailed}",
+            "tools":             "FLAT shape {type:'function', name, description, parameters, strict}; the nested chat shape -> 400",
+            "text":              "{format: {type: text|json_object|json_schema}}",
+            "stream":            "bool; ends on response.completed|incomplete|failed (no [DONE])",
+        },
+        "notes": (
+            "Stateless: store must be false/omitted; previous_response_id, conversation, background:true, "
+            "max_tool_calls, prompt, item_reference -> 400; GET /v2/responses/{id} always 404. "
+            "n and seed are ignored (open-weight models return 400 for n, even n=1) and open-weight models reject stop. "
+            "glm5.3 / glm5.3-flash accept only low|high. top_k returns 400 on glm5.3, kimi-k3.1-pro, qwen38-27b and deepseekv4.1-flash-1017 (the -interactive variant accepts it). Logprobs: send top_logprobs with "
+            "include=['message.output_text.logprobs'] (400 on glm5.3, gemma4, kimi-k3.1-pro). GET /v2/responses and "
+            "DELETE /v2/responses/{id} return 405."
+        ),
+    },
+    "/v2/embeddings": {
+        "method": "POST",
+        "model": "embeddinggemma-2 (Provisioned Throughput)",
+        "content_type": "application/json",
+        "request_body": {
+            "model":           "str, required — 'embeddinggemma-2'",
+            "input":           "str | list[str], required — each up to 8,192 tokens; an empty list -> 400",
+            "encoding_format": "float (default) | base64 (768 little-endian float32). bytes / bytes_only / int8 -> 400",
+            "dimensions":      "NOT supported — any value -> 400. Truncate to the first N values and re-normalise yourself",
+        },
+        "response": {
+            "data": "list of {object:'embedding', index, embedding:[768 floats]} in input order",
+            "usage": "{prompt_tokens, total_tokens, completion_tokens:0}",
+        },
+        "notes": (
+            "OpenAI-compatible. The API adds NO task prefix — prepend one yourself: "
+            "'task: search result | query: ' (queries), 'title: none | text: ' (documents), "
+            "'task: question answering | query: ', 'task: fact checking | query: ', "
+            "'task: classification | query: ', 'task: clustering | query: ', "
+            "'task: sentence similarity | query: ', 'task: code retrieval | query: '. "
+            "Billed INR 2 per 1M input tokens. The path is documented on the model page but is not yet in the public OpenAPI spec."
+        ),
+    },
+    "/v2/models": {
+        "method": "GET",
+        "content_type": "-",
+        "response": {"data": "list of {id, created, owned_by, access: standard|provisioned}"},
+        "notes": (
+            "Also GET /v2/models/{model_id}. deepseekv4-pro is listed for every key (400 without access); "
+            "kimi-k3.1-pro, qwen38-27b, clef and embeddinggemma-2 appear only once Sarvam has enabled "
+            "Provisioned Throughput for your org (contact support)."
+        ),
+    },
+    "/v2/dictate": {
+        "method": "POST",
+        "model": "dictate-v1 (alias of dictate-v1-2026-11-04; also dictate-v1-2026-11-05)",
+        "content_type": "multipart/form-data",
+        "request_body": {
+            "file":          "file, required — <=30 s, <=10,000,000 bytes (WAV, MP3, AAC, AIFF, OGG, Opus, FLAC, MP4/M4A, AMR, WMA, WebM)",
+            "language_code": "auto (default) | hi-IN, bn-IN, kn-IN, ml-IN, mr-IN, or-IN (Odia), pa-IN, ta-IN, te-IN, en-IN, gu-IN, as-IN, ur-IN, ne-IN, kok-IN, ks-IN, sd-IN, sa-IN, sat-IN, mni-IN, brx-IN, mai-IN, doi-IN",
+            "mode":          "transcribe (default) | verbatim | translit | codemix",
+            "style":         "JSON {preset: none|light|clean, rules: str<=2000}; prefix/suffix -> 400",
+            "vocabulary":    "JSON list (<=1000) of {word 1-64, sounds_like[<=5], description<=200}",
+            "context":       "JSON {text<=2000, reference<=50000}",
+            "output_rules":  "str<=4000 — derive an extra `output` from the whole recording",
+            "model":         "str — pin a snapshot",
+        },
+        "response": {"text": "finished text", "transcript": "raw", "corrections": "[{heard, wrote, source}]", "degraded": "llm_timeout|llm_error|llm_guard_failed|llm_context_limit|asr_error|asr_timeout|null", "usage": "{audio_duration_s, words, llm_input_tokens, llm_output_tokens}", "output": "only with output_rules"},
+        "notes": (
+            "Send options as multipart FORM PARTS holding JSON text — query params are ignored and empty-string "
+            "parts return 400. Each non-file part <=1 MiB; body <=12,097,152 bytes; no trailing slash. "
+            "Billed per minute incl. silence. Long audio: POST /v2/dictate/jobs (<=1 h)."
+        ),
+    },
+    "/v2/dictate/jobs": {
+        "method": "POST (create) | GET /v2/dictate/jobs/{job_id} (poll)",
+        "content_type": "multipart/form-data (Content-Length required)",
+        "request_body": {
+            "file | audio_url": "exactly one. file: gateway 413 at ~100 MB; audio_url: https, port 443/8443, no private addresses, <=3 redirects",
+            "language_code / mode / style / vocabulary / context / output_rules / model": "as /v2/dictate",
+            "callback":         "JSON {url (https, 443/8443, no redirects), auth_token (1-4096 printable ASCII; sent as X-SARVAM-JOB-CALLBACK-TOKEN)}",
+        },
+        "response": {"create": "202 {job_id, job_state}", "poll": "{job_state Accepted|Pending|Running|Completed|Failed, created_at, completed_at, expires_at (7 days after completion, then 404), error{code,message}, result{...as /v2/dictate plus segments, sections}}"},
+        "notes": "Each POST creates a new billed job (no idempotency key). A Failed job still returns HTTP 200. Poll every 5 s or slower. Live WebSocket sessions last up to 3 hours, 60 s idle timeout.",
+    },
+    "/voices/create": {
+        "method": "POST",
+        "model": "Sarvam Instant Voice Cloning (beta)",
+        "content_type": "multipart/form-data",
+        "request_body": {
+            "file":     "file, required — WAV/MP3/FLAC/OPUS/AAC/MULAW/ALAW/LINEAR16, <=50 MB, ideally 10-15 s single speaker",
+            "name":     "str 1-100, required",
+            "language": "BCP-47 of the reference audio, required",
+            "style / gender": "optional labels",
+            "remove_background_noise": "bool, default true",
+        },
+        "response": {"data": "{voice_id (svc-<uuid>), status, reference_text, background_noise_removed}"},
+        "notes": "Rejected Studio-only fields (400): consent, passage_id, noise_reduction, enable_noise_reduction, accent, ref_text. 403 TIER_LIMIT_REACHED at the org voice cap (50 on Starter); 422 if audio fails quality/ASR checks. Also: GET /voices (list: search, gender, accent, limit<=200, offset), GET /voices/{id}, DELETE /voices/delete/{id} (204).",
+    },
+    "/voices/clone": {
+        "method": "POST",
+        "model": "Sarvam Instant Voice Cloning (beta)",
+        "content_type": "multipart/form-data",
+        "request_body": {
+            "voice_id | ref_audio": "exactly one (400 otherwise). ref_audio <=10 MB, <=15 s",
+            "text":                 "str, required, <=1000 chars",
+            "language_code":        "as/bn/en/gu/hi/kn/ml/mr/od/pa/ta/te -IN; optional (auto-detected from text)",
+            "pace":                 "0.5-2.0; mutually exclusive with max_audio_duration",
+            "output_audio_codec":   "wav (default) | mp3 | flac | opus | aac | linear16 | mulaw | alaw",
+            "speech_sample_rate":   "8000..48000, default 24000; opus needs 8000/16000/24000/48000",
+            "enable_qc / enable_vad / remove_background_noise / enable_text_normalization": "bools (vad default true; noise removal only with ref_audio, API default false here)",
+            "min_audio_duration / max_audio_duration": "seconds; max >= min",
+        },
+        "response": {"audio_b64": "base64 audio", "audio_duration": "seconds", "request_id": "str"},
+        "notes": "Also /voices/clone/stream (HTTP) and a WebSocket variant. language_code became optional 2026-10-26. 1000-char text limit (400 above).",
+    },
+    "/voices/watermark/detect": {
+        "method": "POST",
+        "content_type": "multipart/form-data",
+        "request_body": {"file": "WAV/MP3/FLAC/OGG/M4A/WebM, <=10 MB, first 120 s analysed"},
+        "response": {"data": "{verdict: watermarked|not_detected|inconclusive, z_score, n_pairs_scored, analysed_seconds, algorithm_version, inconclusive, probability, p_value}"},
+        "notes": "5 requests/minute; free. Clips under ~5 s are usually inconclusive; z_score above ~3.5 is typically watermarked.",
+    },
+})
+
+
+# ---------------------------------------------------------------------------
+# Pricing — INR, excluding GST. Source: docs.sarvam.ai/api/getting-started/pricing
+# Last reviewed against the docs: 2026-12-02.
+# Per-plan keys: payg (Pay as you go) | pro | growth | business (omitted where the
+# docs show "—" for Business). Token models are priced per 1M tokens and are identical on
+# every plan. Always direct end users to the dashboard for their live rate.
+# ---------------------------------------------------------------------------
+
+PLANS: dict[str, dict[str, Any]] = {
+    "payg":       {"name": "Pay as you go", "monthly_fee_inr": 0,        "support": "Community"},
+    "pro":        {"name": "Pro",           "monthly_fee_inr": 9999,     "support": "Email"},
+    "growth":     {"name": "Growth",        "monthly_fee_inr": 49999,    "support": "Email"},
+    "business":   {"name": "Business",      "monthly_fee_inr": 199999,   "support": "Priority",
+                   "note": "Includes everything in Growth, plus INR 1,99,999 of credits and the best public API rates."},
+    "enterprise": {"name": "Enterprise",    "monthly_fee_inr": None,     "support": "Dedicated"},
 }
 
-PRICING_DISCLAIMER = (
-    "This is a high-level pricing structure; exact per-unit rates depend on "
-    "your Sarvam plan and may have changed since last update. ALWAYS confirm "
-    "current rates at https://dashboard.sarvam.ai → Billing before quoting "
-    "production-bound numbers. New users receive Rs. 1000 in free credits."
+
+def _per_plan(payg: float, pro: float, growth: float, business: float | None = None) -> dict[str, float]:
+    rates = {"payg": payg, "pro": pro, "growth": growth}
+    if business is not None:
+        rates["business"] = business
+    return rates
+
+
+def _tokens(inp: float, cached: float | None, out: float | None, note: str) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "unit": "per 1M tokens",
+        "rates_inr": {"input": inp, "cached_input": cached, "output": out},
+        "same_on_all_plans": True,
+        "access": "provisioned" if note.startswith("Provisioned Throughput") else "serverless",
+        "tier": note,
+    }
+    if entry["access"] == "provisioned":
+        entry["how_to_get_access"] = (
+            "Enabled per organisation — contact Sarvam support (support@sarvam.ai, "
+            "https://docs.sarvam.ai/api/getting-started/help) with the model and your expected volume."
+        )
+    return entry
+
+
+PRICING: dict[str, dict[str, Any]] = {
+    # Speech
+    "saaras:v4":            {"unit": "per minute of audio", "rates_inr_by_plan": _per_plan(0.49, 0.45, 0.41, 0.38),
+                             "tier": "recommended, latest. Same rate for REST, streaming and batch"},
+    "saaras:v3":            {"unit": "per minute of audio", "rates_inr_by_plan": _per_plan(0.49, 0.45, 0.41, 0.38), "tier": "legacy"},
+    "saaras:v3-realtime":   {"unit": "per minute of audio", "rates_inr_by_plan": _per_plan(0.49, 0.45, 0.41, 0.38), "tier": "streaming"},
+    "saaras:v4+diarization": {"unit": "per minute of audio", "rates_inr_by_plan": _per_plan(0.59, 0.54, 0.50, 0.47),
+                             "tier": "batch STT with with_diarization=true"},
+    "bulbul:v3":            {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(3.00, 2.85, 2.70, 2.60),
+                             "tier": "API default model. Bulbul V3 reached end of life on Voice Agents on 2026-11-30 but stays on the TTS API"},
+    "bulbul:v4-flash":      {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(2.00, 1.85, 1.70), "tier": "latest"},
+    "instant-voice-cloning": {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(2.00, 2.00, 2.00, 2.00),
+                             "tier": "beta. /voices/watermark/detect is free"},
+    "dictate":              {"unit": "per minute of audio (silence included)",
+                             "rates_inr_by_plan": _per_plan(0.50, 0.475, 0.45, 0.40),
+                             "tier": "clip, job and live socket. Failed calls and degraded results are not billed"},
+    # Text
+    "mayura:v1":            {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(2.00, 1.70, 1.50, 1.35),
+                             "tier": "Translate, formal and colloquial"},
+    "sarvam-translate:v1":  {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(2.00, 1.70, 1.50, 1.35),
+                             "tier": "Translate (same published Translate rate)"},
+    "transliterate":        {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(2.00, 2.00, 1.80, 1.70), "tier": "/transliterate"},
+    "language-identification": {"unit": "per 1,000 characters", "rates_inr_by_plan": _per_plan(0.35, 0.35, 0.31, 0.29), "tier": "/text-lid"},
+    # Document AI
+    "sarvam-vision":        {"unit": "per page", "rates_inr_by_plan": _per_plan(0.50, 0.50, 0.50, 0.50),
+                             "tier": "Document AI parse"},
+    "doc-extract-basic":    {"unit": "per page", "rates_inr_by_plan": _per_plan(1.00, 1.00, 1.00, 0.80), "tier": "extract mode=basic"},
+    "doc-extract-advanced": {"unit": "per page", "rates_inr_by_plan": _per_plan(2.50, 2.50, 2.50), "tier": "extract mode=advanced"},
+    "document-translation": {"unit": "per 1,000 billable characters, per target language",
+                             "rates_inr_by_plan": _per_plan(5.00, 5.00, 4.50, 4.00),
+                             "tier": "rounded up to the nearest rupee, minimum INR 1"},
+    "dubbing":              {"unit": "per minute of source media x target languages",
+                             "rates_inr_by_plan": _per_plan(40, 36, 30, 24), "tier": "editor_flow=false"},
+    "dubbing-editor-flow":  {"unit": "per minute of source media x target languages",
+                             "rates_inr_by_plan": _per_plan(80, 80, 75), "tier": "editor_flow=true"},
+    # LLMs (INR per 1M tokens; reasoning tokens bill as output)
+    "sarvam-105b":          _tokens(10, 0.25, 25, "serverless. Introductory pricing through the end of 2026"),
+    "sarvam-105b-conversations": _tokens(10, 0.25, 25, "serverless. Same rate as sarvam-105b; introductory pricing through the end of 2026"),
+    "sarvam-prism":         _tokens(4, None, 0, "serverless. Input tokens only; the state is billed once per request however many questions you ask"),
+    "glm5.3":               _tokens(126, 20, 390, "serverless"),
+    "glm5.3-flash":         _tokens(13.5, 2.5, 45, "serverless"),
+    "gemma4":               _tokens(35, 10, 90, "serverless (Gemma 4 31B)"),
+    "deepseekv4.1-flash-1017": _tokens(14, 0.25, 55, "serverless. Cut from 25/0.5/105 on 2026-11-07; introductory pricing through the end of 2026"),
+    "deepseekv4.1-flash-1017-interactive": _tokens(25, 0.5, 105, "serverless. >200 tokens/s (about 80 on the standard model)"),
+    "deepseekv4-pro":       _tokens(115, 4, 350, "Provisioned Throughput — enabled per org (contact support)"),
+    "kimi-k3.1-pro":        _tokens(200, 20, 950, "Provisioned Throughput — enabled per org (contact support)"),
+    "qwen38-27b":           _tokens(18, 5, 230, "Provisioned Throughput — enabled per org (contact support)"),
+    "clef":                 _tokens(20, None, None, "Provisioned Throughput decision model (contact support), billed on input only"),
+    "embeddinggemma-2":     _tokens(2, None, None, "Provisioned Throughput (contact support), billed on input only, POST /v2/embeddings"),
+}
+
+PROVISIONED_THROUGHPUT_NOTE = (
+    "Provisioned Throughput models (deepseekv4-pro, kimi-k3.1-pro, qwen38-27b, clef, embeddinggemma-2) "
+    "are NOT self-serve: capacity is set up for your workload and enabled per organisation. Contact "
+    "Sarvam support (support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model "
+    "you need and your expected volume. Without access deepseekv4-pro returns 400 and the others 404."
 )
 
+PRICING_DISCLAIMER = (
+    "Prices are in INR, exclude GST, and mirror docs.sarvam.ai/api/getting-started/pricing "
+    "as of 2026-12-02. Introductory pricing on sarvam-105b, sarvam-105b-conversations and "
+    "deepseekv4.1-flash-1017 runs through the end of 2026. Credits never expire; new verified "
+    "users receive INR 100 of free credits. Exhausted credits return HTTP 402 "
+    "(insufficient_quota_error), which is separate from 429. Confirm live rates at "
+    "https://indus.sarvam.ai/billing before quoting production numbers."
+)
+
+# Deprecated / removed — do not recommend.
+DEPRECATED_MODELS: dict[str, str] = {
+    "sarvam-m": "Deprecated and no longer served — use sarvam-105b.",
+    "sarvam-30b": "Deprecated — use sarvam-105b.",
+    "sarvam-30b-16k": "Retired fixed-context variant — use sarvam-105b (full 128K context).",
+    "sarvam-105b-32k": "Retired fixed-context variant — use sarvam-105b (full 128K context).",
+    "saaras:v2.5": "Deprecated — use saaras:v4.",
+    "saarika:v2.5": "Deprecated; docs say do not use it — use saaras:v4 with mode='transcribe'.",
+    "bulbul:v2": "Removed — returns HTTP 400. Use bulbul:v4-flash or bulbul:v3.",
+    "bulbul:v1": "Deprecated since 2025-04-30 — use bulbul:v4-flash or bulbul:v3.",
+    "bulbul:v3-beta": "Beta tag replaced by the stable bulbul:v3 (2026-02); rejected by self-hosted Bulbul.",
+    "kimi-k3": "No longer offered (2026-11-06) — use kimi-k3.1-pro or glm5.3-flash.",
+    "mimo-v2.6-flash": "No longer offered (2026-11-06) — use glm5.3-flash for the lowest price.",
+    "mimo-v2.6-pro": "No longer offered (2026-11-06).",
+}
+
 
 # ---------------------------------------------------------------------------
-# Rate limits — platform defaults (may vary by plan/contract).
+# Rate limits — per plan, per API. Source: docs.sarvam.ai/api/getting-started/pricing#rate-limits
+# Last reviewed against the docs: 2026-12-02. Every limit is requests per minute,
+# WebSockets included (the limiter counts new connections opened per minute).
+# Document AI publishes no Business column.
 # ---------------------------------------------------------------------------
+
+def _limit(payg: int, pro: int, growth: int, business: int | None = None,
+           unit: str = "req/min", **extra: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {"unit": unit, "payg": payg, "pro": pro, "growth": growth}
+    if business is not None:
+        entry["business"] = business
+    return {**entry, **extra}
+
 
 RATE_LIMITS: dict[str, dict[str, Any]] = {
-    "general": {
-        "requests_per_minute": 60,
-        "description": "Default rate limit for most endpoints",
-    },
-    "translate": {
-        "requests_per_minute": 300,
-        "description": "Higher limit for /translate endpoint",
-    },
-    "platform": {
-        "requests_per_minute": 5000,
-        "description": "Platform-wide aggregate limit",
-    },
+    "stt_rest":            _limit(150, 200, 1000, 4000),
+    "stt_websocket":       _limit(150, 200, 1000, 4000, note="Realtime /speech-to-text-realtime/ws and legacy /speech-to-text/ws. Counts connections opened per minute."),
+    "stt_batch":           _limit(20, 100, 500, 700, note="Poll no faster than your plan allows (SDK default 5 s)."),
+    "tts_rest_and_http_stream": _limit(150, 200, 1000, 4000, note="bulbul:v3 and bulbul:v4-flash"),
+    "tts_websocket":       _limit(150, 200, 1000, 4000, note="Counts connections opened per minute."),
+    "dictate_clip":        _limit(150, 200, 1000, 4000, note="POST /v2/dictate"),
+    "dictate_jobs":        _limit(20, 100, 500, 700, note="create, read, delete. Poll every 5 s or slower."),
+    "dictate_live_websocket": _limit(150, 200, 1000, 4000, note="Session lasts up to 3 hours; closes after 60 s with no client message."),
+    "voice_cloning":       _limit(60, 200, 300, 1000),
+    "voice_watermark_detect": {"unit": "req/min", "all_plans": 5, "note": "Free, consumes no credits."},
+    "translate_transliterate_lid": _limit(60, 200, 1000, 2000, note="POST /translate, /transliterate, /text-lid"),
+    "llm_default":         _limit(50, 200, 1000, 2000, note="gemma4, glm5.3, glm5.3-flash, deepseekv4.1-flash-1017(-interactive), deepseekv4-pro, kimi-k3.1-pro, qwen38-27b"),
+    "llm_sarvam_105b":     _limit(60, 200, 1000, 2000, note="sarvam-105b and sarvam-105b-conversations"),
+    "decision_and_embedding": _limit(120, 500, 1200, 2000, note="sarvam-prism, clef, embeddinggemma-2"),
+    "dubbing":             _limit(5, 50, 300, 300),
+    "doc_ai_parse":        _limit(200, 300, 400, pages_per_request=20),
+    "doc_ai_extract":      _limit(30, 50, 60, pages_per_request=500),
+    "doc_ai_split":        _limit(60, 120, 180, pages_per_request=500),
+    "doc_ai_classify":     _limit(100, 150, 200, pages_per_request=20),
+    "document_translation": _limit(200, 500, 1000, 1000, pages_per_request=500, note="Document Translation job endpoints. Poll live-status every 10-15 s."),
 }
 
 RATE_LIMITS_DISCLAIMER = (
-    "These are default rate limits and may vary based on your Sarvam plan. "
-    "Check https://dashboard.sarvam.ai for your account-specific limits."
+    "Limits are the published per-plan defaults (docs.sarvam.ai, reviewed 2026-12-02); see your "
+    "own at https://indus.sarvam.ai/rate-limits. Exceeding them returns 429 (rate_limit_exceeded_error, "
+    "with a Retry-After header on some APIs); 503 means load shedding — retry both with exponential "
+    "backoff. A rejected WebSocket is closed with code 1003; open connections gradually rather than in "
+    "a burst. The docs disagree on scope (per account in the pricing page, per API key on the Token "
+    "Factory page); treat them as per account to be safe. Limits above Business need an Enterprise "
+    "arrangement. Document AI page limits are authoritative via GET /doc-ai/v1/capabilities."
 )
+
+
+# ---------------------------------------------------------------------------
+# Integrations, migrations and self-hosting — served by sarvam_code_integration.
+# Source: docs.sarvam.ai/api/integration/*, /api/migrations/*, /api/self-hosted/*
+# Last reviewed against the docs: 2026-12-02.
+# ---------------------------------------------------------------------------
+
+_DOCS = "https://docs.sarvam.ai"
+
+INTEGRATIONS: dict[str, dict[str, Any]] = {
+    "livekit": {
+        "kind": "voice agent framework (Python)",
+        "install": 'pip install "livekit-agents[sarvam]>=1.9.0,<2"',
+        "classes": "sarvam.STTRealtime, sarvam.LLM, sarvam.TTS",
+        "recommended_config": (
+            'sarvam.STTRealtime(model="saaras:v4", language="auto", mode="transcribe", stream_type="fast"); '
+            'sarvam.LLM(model="sarvam-105b-conversations"); '
+            'sarvam.TTS(target_language_code="en-IN", model="bulbul:v4-flash", speaker="dev_en_conversational")'
+        ),
+        "pitfalls": [
+            "Always set the STT model: the plugin default is saaras:v3-realtime, which closes with 4000 "
+            "beta_access_required on accounts not enabled for it.",
+            "The plugin TTS default is bulbul:v3; set model='bulbul:v4-flash' explicitly.",
+            "Odia is or-IN on realtime STT, od-IN on TTS.",
+            "From plugin 1.7.1, sarvam-30b, sarvam-30b-16k, sarvam-105b-32k and sarvam-m raise ValueError.",
+        ],
+        "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-live-kit",
+                 f"{_DOCS}/api/integration/livekit-production-best-practices"],
+    },
+    "pipecat": {
+        "kind": "voice agent framework (Python)",
+        "install": 'pip install "pipecat-ai[sarvam]>=1.14"  (add daily/websocket/runner extras for transports)',
+        "classes": "SarvamRealtimeSTTService (saaras:v4, since 1.8.0), SarvamLLMService, SarvamTTSService "
+                   "(bulbul:v4-flash since 1.13.0); SarvamSTTService is the legacy STT service",
+        "recommended_config": (
+            'SarvamRealtimeSTTService(stream_type="fast"); SarvamLLMService with model="sarvam-105b" and '
+            'reasoning_effort="none" (first token 8.9 s -> 0.3 s in the docs\' test); SarvamTTSService(model="bulbul:v4-flash")'
+        ),
+        "pitfalls": [
+            "Pipecat's type hint lists only low/medium/high for reasoning_effort, but 'none' is sent as-is and is "
+            "what you want for voice.",
+            "SarvamLLMService rejects retired names (sarvam-30b, sarvam-30b-16k, sarvam-105b-32k, sarvam-m).",
+            "Use an 8000 Hz TTS sample rate on telephony transports.",
+        ],
+        "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-pipecat",
+                 f"{_DOCS}/api/integration/pipecat-production-guide"],
+    },
+    "vapi": {
+        "kind": "hosted voice agent platform (custom STT/LLM/TTS servers)",
+        "install": "npm install express ws sarvamai dotenv",
+        "models": "Saaras v4 STT, Sarvam-105B, Bulbul v4 Flash (11 languages)",
+        "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-vapi"],
+    },
+    "twilio": {
+        "kind": "telephony / WhatsApp",
+        "install": "pip install flask twilio sarvamai python-dotenv requests   (phone agent: pipecat-ai[websocket,sarvam,runner])",
+        "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-twilio"],
+    },
+    "exotel": {
+        "kind": "telephony (via Pipecat)",
+        "install": "pip install pipecat-ai[websocket,sarvam,runner] python-dotenv loguru",
+        "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-exotel"],
+    },
+    "vobiz": {
+        "kind": "telephony",
+        "install": 'pip install fastapi httpx python-dotenv python-multipart "uvicorn[standard]"',
+        "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-vobiz"],
+    },
+    "langchain": {
+        "kind": "LLM framework (Python)",
+        "install": "pip install langchain-sarvam",
+        "classes": 'from langchain_sarvam import ChatSarvam; ChatSarvam(model="sarvam-105b")',
+        "pitfalls": [
+            "langchain-sarvam reads SARVAM_API_BASE_URL and expects it to end in /v1 "
+            "(default https://api.sarvam.ai/v1). sarvam-mcp reads the same variable WITHOUT /v1 — don't share "
+            "one value between them.",
+            "sarvam-105b reasons by default: give it a generous max_tokens (the docs use 4096).",
+        ],
+        "docs": [f"{_DOCS}/api/integration/langchain"],
+    },
+    "vercel-ai-sdk": {
+        "kind": "TypeScript AI SDK provider",
+        "install": "npm install sarvam-ai-sdk ai@7",
+        "classes": 'import { sarvam } from "sarvam-ai-sdk"; sarvam.languageModel("sarvam-105b"), '
+                   'sarvam.transcription("saaras:v4"), sarvam.speech("bulbul:v3"), sarvam.translation("mayura:v1")',
+        "pitfalls": ["sarvam-ai-sdk tracks one major version of `ai` (currently 7): pin it, don't install ai@latest."],
+        "docs": [f"{_DOCS}/api/integration/vercel-ai-sdk"],
+    },
+    "n8n": {
+        "kind": "workflow automation",
+        "install": "Settings -> Community Nodes -> n8n-nodes-sarvam (or npm install n8n-nodes-sarvam when self-hosted)",
+        "pitfalls": ["Create a 'Sarvam AI API' credential and attach it to each Sarvam node."],
+        "docs": [f"{_DOCS}/api/integration/n8n"],
+    },
+    "openai-sdk": {
+        "kind": "drop-in client",
+        "install": "pip install openai",
+        "classes": 'OpenAI(api_key=SARVAM_API_KEY, base_url="https://api.sarvam.ai/v1")  # /v2 for open-weight '
+                   "models, Responses and embeddings",
+        "pitfalls": ["Change base_url, api_key and model; nothing else. Reasoning comes back alongside the content."],
+        "docs": [f"{_DOCS}/api/token-factory/migrations/from-openrouter/overview"],
+    },
+}
+
+SHARED_MIGRATION_NOTES = [
+    "Auth header is api-subscription-key: <key>; auth failures return 403, not 401.",
+    "TTS needs language_code on every request and returns JSON with base64 audio in `audios` "
+    "(not raw bytes); /text-to-speech/stream returns raw audio.",
+    "Voices are a fixed list of speaker names (no voice-discovery call): sarvam_code_speakers.",
+    "REST STT takes up to 30 s of audio; longer or diarized audio uses the Batch API.",
+]
+
+MIGRATIONS: dict[str, dict[str, Any]] = {
+    "elevenlabs": {
+        "auth": "xi-api-key -> api-subscription-key",
+        "param_map": {
+            "voice_id": "speaker (plain lowercase name, e.g. shubh)",
+            "model_id": "model (bulbul:v3 | bulbul:v4-flash)",
+            "voice_settings.stability / similarity_boost / use_speaker_boost": "not needed (built into the voice)",
+            "voice_settings.style": "pick a different speaker",
+            "voice_settings.speed": "pace (0.5-2.0)",
+            "output_format": "speech_sample_rate + output_audio_codec",
+            "pronunciation_dictionary_locators": "dict_id",
+            "STT model_id (scribe_*)": "model saaras:v4",
+            "STT diarize": "with_diarization (Batch API)",
+            "STT webhook": "callback {url, auth_token} on a Batch job",
+        },
+        "docs": [f"{_DOCS}/api/migrations/from-elevenlabs/overview"],
+    },
+    "cartesia": {
+        "auth": "Authorization: Bearer -> api-subscription-key",
+        "param_map": {
+            "model_id (sonic-*)": "model (bulbul:v3 | bulbul:v4-flash)",
+            "voice {mode, id}": "speaker",
+            "output_format {container, encoding, sample_rate}": "speech_sample_rate + output_audio_codec",
+            "generation_config.emotion": "pick a different speaker",
+            "generation_config.speed": "pace (0.5-2.0)",
+            "pronunciation_dict_id": "dict_id",
+            "language (two-letter)": "language_code (BCP-47, required)",
+            "/tts/sse": "POST /text-to-speech/stream",
+        },
+        "docs": [f"{_DOCS}/api/migrations/from-cartesia/overview"],
+    },
+    "deepgram": {
+        "auth": "Authorization: Token -> api-subscription-key",
+        "param_map": {
+            "model (nova-*)": "model saaras:v4",
+            "language": "language_code (e.g. en-IN; unknown to auto-detect)",
+            "diarize_model": "with_diarization + num_speakers (Batch API only)",
+            "smart_format / punctuate / numerals": "handled automatically",
+            "endpointing / vad_events (streaming)": "high_vad_sensitivity + vad_signals",
+            "results.channels[0].alternatives[0].transcript": "transcript",
+        },
+        "docs": [f"{_DOCS}/api/migrations/from-deepgram/overview"],
+    },
+    "gemini": {
+        "auth": "x-goog-api-key -> api-subscription-key",
+        "param_map": {
+            "POST /v1beta/interactions": "POST /v1/chat/completions",
+            "input": "messages [{role, content}]",
+            "system_instruction": "a system message in messages",
+            "generation_config.temperature / top_p / max_output_tokens / stop_sequences": "temperature, top_p, max_tokens, stop",
+            "previous_interaction_id": "resend the full messages list",
+            "interaction.output_text": "choices[0].message.content",
+        },
+        "docs": [f"{_DOCS}/api/migrations/from-gemini/overview"],
+    },
+    "openai-compatible": {
+        "auth": "Bearer key -> your Sarvam key (OpenAI SDK sends it as Authorization)",
+        "param_map": {"base_url": "https://api.sarvam.ai/v1 (sarvam-105b) or https://api.sarvam.ai/v2 (open-weight models)"},
+        "docs": [f"{_DOCS}/api/token-factory/migrations/from-openrouter/overview",
+                 f"{_DOCS}/api/token-factory/migrations/from-together/overview",
+                 f"{_DOCS}/api/token-factory/migrations/from-fireworks/overview"],
+    },
+}
+
+SELF_HOSTED: dict[str, Any] = {
+    "summary": (
+        "Saaras v3 (STT), Bulbul v3 (TTS) and Sarvam Vision (OCR) run in your own AWS account on Amazon "
+        "SageMaker via AWS Marketplace — data never leaves your VPC. Billed as AWS instance-hours; no "
+        "license key. Recommended instance: ml.g6e.xlarge. Choose it for data residency, steady high "
+        "volume or air-gapped apps; use api.sarvam.ai for getting started and spiky traffic."
+    ),
+    "contract_differences": [
+        "Send the request-time model id (saaras:v3, bulbul:v3), not the package version (e.g. saaras:v3.1).",
+        "Self-hosted Bulbul accepts only model 'bulbul:v3' (bulbul:v3-beta and v2 are rejected).",
+        "InvokeEndpoint collapses every error to HTTP 424: branch on OriginalStatusCode + error.code.",
+        "Overload is error.code service_overloaded (429 on STT, 503 on TTS/Vision) with a retry_after in the body.",
+        "No outbound internet: no webhooks or callbacks — poll or read results yourself.",
+    ],
+    "limits": {
+        "realtime_invoke": "60 s and ~6 MB per request/response",
+        "saaras_v3_rest_audio": "30 s (use streaming for longer)",
+        "bulbul_v3_text": "2,500 chars real-time, 3,500 streaming; <= 24000 Hz output",
+        "vision": "5 pages per sync request recommended; 500 pages per document (413); 50 MB per async file",
+    },
+    "docs": [f"{_DOCS}/api/self-hosted/introduction", f"{_DOCS}/api/self-hosted/hosted-vs-self-hosted",
+             f"{_DOCS}/api/self-hosted/sagemaker/limitations", f"{_DOCS}/api/self-hosted/sagemaker/errors"],
+}

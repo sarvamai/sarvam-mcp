@@ -1,7 +1,9 @@
-"""Tested code snippets for the most-used Sarvam APIs.
+"""Code snippets for the most-used Sarvam APIs.
 
-Each entry is verified against api.sarvam.ai with current models as of
-2026-04-27. Update when model defaults shift.
+Raw-HTTP snippets were verified against api.sarvam.ai on 2026-04-27; request shapes were
+re-checked against docs.sarvam.ai on 2026-12-02 (new: Chat V2, Responses, Decisions,
+embeddings, and `python-sdk` variants built from the docs' own `sarvamai` examples).
+Update when model defaults shift.
 
 Format: ``SNIPPETS[(api, language)] = code_string``
 """
@@ -21,7 +23,7 @@ resp = httpx.post(
     headers={"api-subscription-key": API_KEY},
     json={
         "text": "नमस्ते, आज मौसम कैसा है?",
-        "target_language_code": "hi-IN",
+        "language_code": "hi-IN",
         "speaker": "shubh",         # v3 voice; see sarvam_code_speakers
         "model": "bulbul:v3",  # or "bulbul:v4-flash" + a persona speaker, e.g. "simran_en_customer"
         "speech_sample_rate": 24000,
@@ -50,7 +52,7 @@ const resp = await fetch("https://api.sarvam.ai/text-to-speech", {
   },
   body: JSON.stringify({
     text: "नमस्ते, आज मौसम कैसा है?",
-    target_language_code: "hi-IN",
+    language_code: "hi-IN",
     speaker: "shubh",          // v3 voice
     model: "bulbul:v3",        // or "bulbul:v4-flash" with a persona speaker, e.g. "simran_en_customer"
     speech_sample_rate: 24000,
@@ -71,7 +73,7 @@ curl -sS https://api.sarvam.ai/text-to-speech \\
   -H "content-type: application/json" \\
   -d '{
     "text": "नमस्ते, आज मौसम कैसा है?",
-    "target_language_code": "hi-IN",
+    "language_code": "hi-IN",
     "speaker": "shubh",
     "model": "bulbul:v3",
     "speech_sample_rate": 24000
@@ -87,7 +89,8 @@ API_KEY = os.environ["SARVAM_API_KEY"]
 
 with open("input.wav", "rb") as fh:
     files = {"file": ("input.wav", fh, "audio/wav")}
-    data  = {"model": "saaras:v4", "language_code": "hi-IN", "with_timestamps": "false"}
+    data  = {"model": "saaras:v4", "mode": "transcribe", "language_code": "hi-IN"}
+    # Word timings: add "timestamp_granularity": "word" and read resp.json()["words"].
     resp = httpx.post(
         "https://api.sarvam.ai/speech-to-text",
         headers={"api-subscription-key": API_KEY},
@@ -109,8 +112,9 @@ const wav = readFileSync("input.wav");
 const form = new FormData();
 form.set("file", new Blob([wav], { type: "audio/wav" }), "input.wav");
 form.set("model", "saaras:v4");
+form.set("mode", "transcribe");
 form.set("language_code", "hi-IN");
-form.set("with_timestamps", "false");
+// Word timings: form.set("timestamp_granularity", "word") and read data.words.
 
 const resp = await fetch("https://api.sarvam.ai/speech-to-text", {
   method: "POST",
@@ -127,8 +131,8 @@ curl -sS https://api.sarvam.ai/speech-to-text \\
   -H "api-subscription-key: $SARVAM_API_KEY" \\
   -F "file=@input.wav;type=audio/wav" \\
   -F "model=saaras:v4" \\
+  -F "mode=transcribe" \\
   -F "language_code=hi-IN" \\
-  -F "with_timestamps=false" \\
   | jq .transcript
 '''
 
@@ -191,9 +195,12 @@ curl -sS https://api.sarvam.ai/translate \\
 '''
 
 PY_LLM = '''\
-"""Chat with Sarvam LLM (OpenAI-compatible).
+"""Chat with Sarvam-105B on /v1/chat/completions (OpenAI-compatible).
 
-Accepted model id: sarvam-105b (flagship, the sole current chat model).
+/v1 serves sarvam-105b and sarvam-105b-conversations. The open-weight Token Factory models
+(glm5.3, gemma4, deepseek*, ...) use /v2/chat/completions: sarvam_code_snippet('chat_v2').
+sarvam-105b reasons by default and reasoning tokens count against max_tokens, so keep the
+default (2048) or set it high; a small cap can return empty content.
 """
 import os, httpx
 
@@ -210,7 +217,6 @@ resp = httpx.post(
             {"role": "user",   "content": "Translate 'good morning' into Tamil and Marathi."},
         ],
         "temperature": 0.3,
-        "max_tokens": 200,
     },
     timeout=60.0,
 )
@@ -219,7 +225,8 @@ print(resp.json()["choices"][0]["message"]["content"])
 '''
 
 JS_LLM = '''\
-// Accepted model id: sarvam-105b (flagship, the sole current chat model).
+// /v1 serves sarvam-105b and sarvam-105b-conversations; open-weight models use /v2.
+// sarvam-105b reasons by default and reasoning counts against max_tokens, so keep the default.
 const API_KEY = process.env.SARVAM_API_KEY;
 const MODEL = "sarvam-105b";
 const resp = await fetch("https://api.sarvam.ai/v1/chat/completions", {
@@ -235,7 +242,6 @@ const resp = await fetch("https://api.sarvam.ai/v1/chat/completions", {
       { role: "user",   content: "Translate 'good morning' into Tamil and Marathi." },
     ],
     temperature: 0.3,
-    max_tokens: 200,
   }),
 });
 const data = await resp.json();
@@ -243,7 +249,7 @@ console.log(data.choices[0].message.content);
 '''
 
 CURL_LLM = '''\
-# Accepted model id: sarvam-105b (flagship, the sole current chat model).
+# /v1 serves sarvam-105b and sarvam-105b-conversations; open-weight models use /v2.
 curl -sS https://api.sarvam.ai/v1/chat/completions \\
   -H "api-subscription-key: $SARVAM_API_KEY" \\
   -H "content-type: application/json" \\
@@ -251,9 +257,235 @@ curl -sS https://api.sarvam.ai/v1/chat/completions \\
     "model": "sarvam-105b",
     "messages": [
       {"role": "user", "content": "Translate good morning to Tamil"}
-    ],
-    "max_tokens": 100
+    ]
   }' | jq -r '.choices[0].message.content'
+'''
+
+PY_CHAT_V2 = '''\
+"""Chat Completion V2: sarvam-105b and the open-weight Token Factory models."""
+import os, httpx
+
+API_KEY = os.environ["SARVAM_API_KEY"]
+
+resp = httpx.post(
+    "https://api.sarvam.ai/v2/chat/completions",
+    headers={"api-subscription-key": API_KEY},
+    json={
+        # Serverless: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017(-interactive).
+        # Provisioned Throughput (contact Sarvam support first): deepseekv4-pro, kimi-k3.1-pro.
+        "model": "glm5.3",
+        "messages": [{"role": "user", "content": "Explain photosynthesis briefly."}],
+    },
+    timeout=120.0,
+)
+resp.raise_for_status()
+print(resp.json()["choices"][0]["message"]["content"])
+'''
+
+CURL_CHAT_V2 = '''\
+curl -sS https://api.sarvam.ai/v2/chat/completions \\
+  -H "api-subscription-key: $SARVAM_API_KEY" \\
+  -H "content-type: application/json" \\
+  -d '{
+    "model": "glm5.3",
+    "messages": [{"role": "user", "content": "Explain photosynthesis briefly."}]
+  }' | jq -r '.choices[0].message.content'
+'''
+
+PY_RESPONSES = '''\
+"""Responses API (stateless): store must be false; replay the conversation in `input`."""
+import os, httpx
+
+API_KEY = os.environ["SARVAM_API_KEY"]
+
+resp = httpx.post(
+    "https://api.sarvam.ai/v2/responses",
+    headers={"api-subscription-key": API_KEY},
+    json={
+        "model": "glm5.3",
+        "input": "Explain database indexing in three short points.",
+        "store": False,
+        "max_output_tokens": 2048,  # no default cap: always set one
+    },
+    timeout=120.0,
+)
+resp.raise_for_status()
+for item in resp.json()["output"]:
+    if item.get("type") == "message":
+        print("".join(part.get("text", "") for part in item["content"]))
+'''
+
+CURL_RESPONSES = '''\
+curl -sS https://api.sarvam.ai/v2/responses \\
+  -H "api-subscription-key: $SARVAM_API_KEY" \\
+  -H "content-type: application/json" \\
+  -d '{
+    "model": "glm5.3",
+    "input": "Explain database indexing in three short points.",
+    "store": false
+  }' | jq '.output'
+'''
+
+PY_DECISIONS = '''\
+"""Decisions API (Sarvam Prism): calibrated probabilities, no generated text."""
+import os, httpx
+
+API_KEY = os.environ["SARVAM_API_KEY"]
+
+resp = httpx.post(
+    "https://api.sarvam.ai/v2/systemone",
+    headers={"api-subscription-key": API_KEY},
+    json={
+        "model": "sarvam-prism",
+        "state": "My Stripe integration stopped working and all checkout payments are failing.",
+        # Ask everything about one input in one call: the state is billed once.
+        "questions": {
+            "urgent": {"type": "noul", "instructions": "Is this urgent and revenue-impacting?"},
+            "department": {
+                "type": "choice",
+                "instructions": "Which team should handle this?",
+                "criteria": {
+                    "billing": "Payments or invoices",
+                    "technical": "Bugs or outages",
+                    "sales": "New business enquiries",
+                },
+            },
+            "severity": {
+                "type": "score",
+                "instructions": "Rate the severity.",
+                "criteria": ["trivial", "minor", "moderate", "major", "critical"],  # lowest first
+            },
+        },
+    },
+    timeout=60.0,
+)
+resp.raise_for_status()
+answers = resp.json()["answers"]
+print(answers["urgent"]["noul"], answers["department"]["choice"], answers["severity"]["score"])
+'''
+
+CURL_DECISIONS = '''\
+curl -sS https://api.sarvam.ai/v2/systemone \\
+  -H "api-subscription-key: $SARVAM_API_KEY" \\
+  -H "content-type: application/json" \\
+  -d '{
+    "model": "sarvam-prism",
+    "state": "The customer asked for a refund within the 30-day window.",
+    "questions": {
+      "refund": {"type": "noul", "instructions": "Should we approve the refund?"}
+    }
+  }' | jq '.answers'
+'''
+
+PY_EMBEDDINGS = '''\
+"""Embeddings with embeddinggemma-2 (Provisioned Throughput: contact Sarvam support first).
+
+768-dim vectors. Prefix queries and documents with the task prompts shown below.
+"""
+import os
+from openai import OpenAI  # the OpenAI SDK works against Sarvam's /v2 base URL
+
+client = OpenAI(api_key=os.environ["SARVAM_API_KEY"], base_url="https://api.sarvam.ai/v2")
+
+response = client.embeddings.create(
+    model="embeddinggemma-2",
+    input=[
+        "task: search result | query: how do I reset my password",
+        "title: none | text: To reset your password, open Settings > Security.",
+    ],
+)
+query, document = (item.embedding for item in response.data)
+print(f"cosine similarity: {sum(q * d for q, d in zip(query, document)):.3f}")
+'''
+
+CURL_EMBEDDINGS = '''\
+curl -sS https://api.sarvam.ai/v2/embeddings \\
+  -H "api-subscription-key: $SARVAM_API_KEY" \\
+  -H "content-type: application/json" \\
+  -d '{
+    "model": "embeddinggemma-2",
+    "input": [
+      "task: search result | query: how do I reset my password",
+      "title: none | text: To reset your password, open Settings > Security."
+    ]
+  }' | jq '.data[].embedding | length'
+'''
+
+# ---- Official Python SDK (pip install -U sarvamai): shapes from docs.sarvam.ai examples.
+
+SDK_HEADER = '''\
+import os
+from sarvamai import SarvamAI  # pip install -U sarvamai (>= 0.1.50 for timestamp_granularity)
+
+client = SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
+'''
+
+SDK_STT = SDK_HEADER + '''
+with open("audio.wav", "rb") as audio:
+    response = client.speech_to_text.transcribe(
+        file=audio,
+        model="saaras:v4",
+        mode="transcribe",  # or translate, verbatim, translit, codemix
+        language_code="hi-IN",
+    )
+print(response.transcript)
+# Long audio (>30 s): client.speech_to_text_job.create_job(...).
+# Live audio: client.speech_to_text_streaming.connect(...).
+'''
+
+SDK_TTS = SDK_HEADER + '''from sarvamai.play import save
+
+response = client.text_to_speech.convert(
+    text="Welcome to Sarvam AI!",
+    language_code="en-IN",
+    model="bulbul:v4-flash",          # recommended for new integrations
+    speaker="simran_en_customer",     # see sarvam_code_speakers('bulbul:v4-flash')
+)
+save(response, "output.wav")
+'''
+
+SDK_TRANSLATE = SDK_HEADER + '''
+response = client.text.translate(
+    input="भारत एक महान देश है।",
+    source_language_code="hi-IN",
+    target_language_code="gu-IN",
+    model="sarvam-translate:v1",  # mayura:v1 covers 11 languages with formal/colloquial modes
+)
+print(response.translated_text)
+'''
+
+SDK_LLM = SDK_HEADER + '''
+response = client.chat.completions(
+    model="sarvam-105b",
+    messages=[{"role": "user", "content": "What is the capital of India?"}],
+)
+print(response.choices[0].message.content)
+'''
+
+SDK_CHAT_V2 = SDK_HEADER + '''
+response = client.chat.completions_v2(
+    model="glm5.3",
+    messages=[{"role": "user", "content": "Explain photosynthesis briefly."}],
+)
+print(response.choices[0].message.content)
+'''
+
+SDK_RESPONSES = SDK_HEADER + '''
+response = client.responses.create(
+    model="glm5.3",
+    input="Explain database indexing in three short points.",
+    store=False,
+)
+print(response.output)
+'''
+
+SDK_DECISIONS = SDK_HEADER + '''
+response = client.decisions.create(
+    model="sarvam-prism",
+    state="The customer asked for a refund within the 30-day window.",
+    questions={"refund": {"type": "noul", "instructions": "Should we approve the refund?"}},
+)
+print(response.answers["refund"].noul)
 '''
 
 # fmt: on
@@ -276,4 +508,20 @@ SNIPPETS: dict[tuple[str, str], str] = {
     ("llm", "javascript"):       JS_LLM,
     ("llm", "typescript"):       JS_LLM,
     ("llm", "curl"):             CURL_LLM,
+    ("chat_v2", "python"):       PY_CHAT_V2,
+    ("chat_v2", "curl"):         CURL_CHAT_V2,
+    ("responses", "python"):     PY_RESPONSES,
+    ("responses", "curl"):       CURL_RESPONSES,
+    ("decisions", "python"):     PY_DECISIONS,
+    ("decisions", "curl"):       CURL_DECISIONS,
+    ("embeddings", "python"):    PY_EMBEDDINGS,
+    ("embeddings", "curl"):      CURL_EMBEDDINGS,
+    ("stt", "python-sdk"):       SDK_STT,
+    ("tts", "python-sdk"):       SDK_TTS,
+    ("translate", "python-sdk"): SDK_TRANSLATE,
+    ("llm", "python-sdk"):       SDK_LLM,
+    ("chat_v2", "python-sdk"):   SDK_CHAT_V2,
+    ("responses", "python-sdk"): SDK_RESPONSES,
+    ("decisions", "python-sdk"): SDK_DECISIONS,
+    ("embeddings", "python-sdk"): PY_EMBEDDINGS,  # the docs use the OpenAI SDK for embeddings
 }

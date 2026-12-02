@@ -35,8 +35,30 @@ _MODE_CAPABLE_MODELS = {"saaras:v4", "saaras:v3"}
 SttMode = Literal["transcribe", "translate", "verbatim", "translit", "codemix"]
 RealtimeModel = Literal["saaras:v3-realtime", "saaras:v4"]
 StreamType = Literal["fast", "balanced", "simulated"]
+TimestampGranularity = Literal["word", "segment"]
 
-InputAudioCodec = Literal["pcm_s16le", "pcm_l16", "pcm_raw"]
+_WORD_TIMESTAMP_MODES = {"transcribe", "codemix", "verbatim", "translit"}
+
+_WITH_TIMESTAMPS_DESC = (
+    "Legacy segment timestamps in the old `timestamps` format (three parallel lists; each "
+    "entry is a chunk of audio, not a word). Will be deprecated soon — prefer "
+    "timestamp_granularity='segment'."
+)
+_GRANULARITY_DESC = (
+    "Adds timestamps as a list of {text, start, end} (seconds). 'word' returns `words`, one "
+    "entry per word — saaras:v4 only, and not in mode='translate'. 'segment' returns "
+    "`segments`, one entry per chunk of audio (saaras:v4 and v3, all modes). A word that "
+    "couldn't be timed has start/end = null."
+)
+
+# Full documented enum (docs.sarvam.ai /speech-to-text `input_audio_codec`). The API detects
+# most formats on its own; this is REQUIRED only for raw PCM (pcm_s16le | pcm_l16 | pcm_raw),
+# which is supported at 16 kHz only.
+InputAudioCodec = Literal[
+    "wav", "x-wav", "wave", "mp3", "mpeg", "mpeg3", "x-mp3", "x-mpeg-3", "aac", "x-aac",
+    "aiff", "x-aiff", "ogg", "opus", "flac", "x-flac", "mp4", "x-m4a", "amr", "x-ms-wma",
+    "webm", "pcm_s16le", "pcm_l16", "pcm_raw",
+]
 
 
 def register(mcp: FastMCP) -> None:
@@ -54,7 +76,7 @@ def register(mcp: FastMCP) -> None:
             "The default `language_code='unknown'` auto-detects, but specifying the "
             "language (e.g. `hi-IN`, `ta-IN`) gives better accuracy.\n"
             "Speech-to-English uses this tool with `mode='translate'`.\n"
-            "For very long files (>30s), prefer `sarvam_stt_batch_submit`."
+            "For very long files (>30s), prefer `sarvam_tools_stt_batch_submit`."
         ),
     )
     async def sarvam_stt_transcribe(
@@ -87,18 +109,19 @@ def register(mcp: FastMCP) -> None:
                 "'verbatim' | 'translit' (→ Roman) | 'codemix'."
             ),
         ),
-        with_timestamps: bool = Field(
-            default=False, description="Include word-level timestamps in the response."
+        with_timestamps: bool = Field(default=False, description=_WITH_TIMESTAMPS_DESC),
+        timestamp_granularity: TimestampGranularity | None = Field(
+            default=None, description=_GRANULARITY_DESC,
         ),
         model: SttModel = Field(
             default="saaras:v4",
-            description="Saaras v4 (recommended, latest STT model for Indic audio). Falls back to saaras:v3 if needed.",
+            description="Saaras v4 (default, recommended, latest). saaras:v3 is legacy — use v4.",
         ),
         input_audio_codec: InputAudioCodec | None = Field(
             default=None,
             description=(
-                "Required only for PCM files. One of 'pcm_s16le', 'pcm_l16', 'pcm_raw'. "
-                "PCM files are supported only at 16kHz sample rate."
+                "Required only for raw PCM: 'pcm_s16le', 'pcm_l16' or 'pcm_raw' (16 kHz only). "
+                "Other formats are auto-detected; any documented codec/format name is accepted."
             ),
         ),
         keyterms: list[str] | None = Field(
@@ -112,6 +135,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_timestamp_granularity(timestamp_granularity, model, mode)
         async with resolve_file_input(
             file_path=audio_path, file_base64=audio_base64,
             file_url=audio_url, filename=filename,
@@ -128,6 +152,8 @@ def register(mcp: FastMCP) -> None:
                         data["mode"] = mode
                     if input_audio_codec is not None:
                         data["input_audio_codec"] = input_audio_codec
+                    if timestamp_granularity is not None:
+                        data["timestamp_granularity"] = timestamp_granularity
                     if keyterms and model == "saaras:v4":
                         data["keyterms"] = json.dumps(keyterms)
                     payload, call = await sc.client.post_multipart(
@@ -141,6 +167,7 @@ def register(mcp: FastMCP) -> None:
             "language_probability": payload.get("language_probability"),
             "diarized_transcript": payload.get("diarized_transcript"),
             "timestamps": payload.get("timestamps"),
+            **_timestamp_lists(payload),
             "observability": metrics.to_response_block(),
         }
 
@@ -180,8 +207,10 @@ def register(mcp: FastMCP) -> None:
                 "'verbatim' | 'translit' (→ Roman) | 'codemix'."
             ),
         ),
-        with_timestamps: bool = Field(
-            default=False, description="Include word-level timestamps."
+        with_timestamps: bool = Field(default=False, description=_WITH_TIMESTAMPS_DESC),
+        timestamp_granularity: TimestampGranularity | None = Field(
+            default=None,
+            description=_GRANULARITY_DESC + " Times are measured from the start of the file.",
         ),
         with_diarization: bool = Field(
             default=False, description="Return per-speaker turns."
@@ -219,6 +248,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_timestamp_granularity(timestamp_granularity, model, mode)
         async with resolve_file_input(
             file_path=audio_path, file_base64=audio_base64,
             file_url=audio_url, filename=filename,
@@ -231,6 +261,7 @@ def register(mcp: FastMCP) -> None:
                     "model": model,
                     "mode": mode,
                     "with_timestamps": with_timestamps,
+                    "timestamp_granularity": timestamp_granularity,
                     "with_diarization": with_diarization,
                     "input_audio_codec": input_audio_codec,
                 }
@@ -339,6 +370,7 @@ def register(mcp: FastMCP) -> None:
             "language_code": result.get("language_code"),
             "diarized_transcript": result.get("diarized_transcript"),
             "timestamps": result.get("timestamps"),
+            **_timestamp_lists(result),
             "observability": metrics.to_response_block(),
         }
 
@@ -352,7 +384,7 @@ def register(mcp: FastMCP) -> None:
     )
     async def sarvam_stt_batch_status(
         ctx: Context,
-        job_id: str = Field(description="The job_id returned by sarvam_stt_batch_submit."),
+        job_id: str = Field(description="The job_id returned by sarvam_tools_stt_batch_submit."),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
@@ -371,11 +403,13 @@ def register(mcp: FastMCP) -> None:
                 if dl_call is not None:
                     metrics.merge(dl_call)
                 transcript = (dl_body or {}).get("transcript")
+                result = dl_body or result
 
         return {
             "job_id": job_id,
             "job_state": payload.get("job_state"),
             "transcript": transcript,
+            **_timestamp_lists(result),
             "output_files": _output_filenames(payload),
             "raw": payload,
             "observability": metrics.to_response_block(),
@@ -424,7 +458,7 @@ def register(mcp: FastMCP) -> None:
             "GET /speech-to-text-realtime/ws. Use this when you need the realtime "
             "protocol (partials, VAD). Compressed audio and long recordings belong "
             "on sarvam_tools_stt_transcribe or sarvam_tools_stt_batch_submit.\n\n"
-            "Default model is saaras:v3-realtime. saaras:v4 adds keyterms. "
+            "Default model is saaras:v4 (keyterms supported); saaras:v3-realtime is legacy. "
             "`language_code='unknown'` is sent as `auto`."
         ),
     )
@@ -434,7 +468,10 @@ def register(mcp: FastMCP) -> None:
             description="Absolute path to a mono 16-bit PCM WAV at 8 kHz or 16 kHz.",
         ),
         language_code: LanguageCode = Field(default="unknown"),
-        model: RealtimeModel = Field(default="saaras:v3-realtime"),
+        model: RealtimeModel = Field(
+            default="saaras:v4",
+            description="saaras:v4 (default, recommended) or saaras:v3-realtime (legacy).",
+        ),
         mode: SttMode = Field(default="transcribe"),
         stream_type: StreamType = Field(
             default="simulated",
@@ -502,6 +539,27 @@ def register(mcp: FastMCP) -> None:
             "model": model,
             "observability": metrics.to_response_block(),
         }
+
+
+def _check_timestamp_granularity(granularity: str | None, model: str, mode: str) -> None:
+    """Mirror the API's 400s for word timestamps before uploading audio."""
+    if granularity != "word":
+        return
+    if model != "saaras:v4":
+        raise ValueError(
+            f"'word' timestamps are supported only by saaras:v4 (got {model}). "
+            "Use timestamp_granularity='segment' instead."
+        )
+    if mode not in _WORD_TIMESTAMP_MODES:
+        raise ValueError(
+            f"'word' timestamps are not supported in mode '{mode}'. "
+            "Supported modes: transcribe, codemix, verbatim, translit."
+        )
+
+
+def _timestamp_lists(body: dict[str, Any]) -> dict[str, Any]:
+    """`words` / `segments` lists from timestamp_granularity, when present."""
+    return {key: body[key] for key in ("words", "segments") if body.get(key) is not None}
 
 
 def _check_keyterms(keyterms: list[str] | None, model: str) -> None:

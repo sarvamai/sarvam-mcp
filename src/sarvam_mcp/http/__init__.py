@@ -5,6 +5,8 @@ from sarvam_mcp.http.errors import (
     SarvamAPIError,
     SarvamAuthError,
     SarvamConnectionError,
+    SarvamForbiddenError,
+    SarvamQuotaError,
     SarvamRateLimitError,
 )
 
@@ -12,6 +14,8 @@ __all__ = [
     "SarvamClient",
     "SarvamAPIError",
     "SarvamAuthError",
+    "SarvamForbiddenError",
     "SarvamConnectionError",
+    "SarvamQuotaError",
     "SarvamRateLimitError",
 ]

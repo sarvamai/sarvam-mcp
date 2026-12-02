@@ -13,8 +13,10 @@ from pydantic import Field
 from sarvam_mcp.code import _data
 from sarvam_mcp.code._snippets import SNIPPETS
 
-SnippetApi = Literal["stt", "tts", "translate", "llm"]
-SnippetLanguage = Literal["python", "javascript", "typescript", "curl"]
+SnippetApi = Literal[
+    "stt", "tts", "translate", "llm", "chat_v2", "responses", "decisions", "embeddings",
+]
+SnippetLanguage = Literal["python", "python-sdk", "javascript", "typescript", "curl"]
 
 
 def register(mcp: FastMCP) -> None:
@@ -22,11 +24,13 @@ def register(mcp: FastMCP) -> None:
         name="sarvam_code_snippet",
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
-            "Return a tested, copy-paste-ready code snippet for calling a "
-            "Sarvam API. The agent should use this as the starting point "
-            "when adding Sarvam to an existing codebase. Snippets are "
-            "verified live against api.sarvam.ai with current model "
-            "versions; they assume `SARVAM_API_KEY` is set in the env."
+            "Return a copy-paste-ready code snippet for calling a Sarvam API. The agent "
+            "should use this as the starting point when adding Sarvam to an existing "
+            "codebase. APIs: stt, tts, translate, llm (/v1 chat, sarvam-105b), chat_v2 "
+            "(/v2 chat, open-weight models), responses, decisions (Sarvam Prism), embeddings. "
+            "Languages: python (raw HTTP), python-sdk (official `sarvamai` SDK), javascript, "
+            "typescript, curl — not every pair exists; a miss lists what does. Snippets "
+            "assume `SARVAM_API_KEY` is set in the env."
         ),
     )
     async def sarvam_code_snippet(
@@ -52,7 +56,7 @@ def register(mcp: FastMCP) -> None:
             "code": snippet,
             "note": (
                 "Set SARVAM_API_KEY in your environment before running. "
-                "Get one at https://dashboard.sarvam.ai/login"
+                "Get one at https://indus.sarvam.ai/key-management"
             ),
         }
 
@@ -125,10 +129,30 @@ _LANG_PATTERNS = {
     "pa-IN":  r"\b(punjabi|ਪੰਜਾਬੀ|pan)\b",
     "od-IN":  r"\b(oriya|odia|ଓଡ଼ିଆ|ori)\b",
     "ur-IN":  r"\b(urdu|اردو)\b",
+    "kok-IN": r"\b(konkani)\b",
+    "sa-IN":  r"\b(sanskrit)\b",
+    "mni-IN": r"\b(manipuri|meitei)\b",
+    "ks-IN":  r"\b(kashmiri)\b",
+    "sd-IN":  r"\b(sindhi)\b",
+    "sat-IN": r"\b(santali)\b",
+    "brx-IN": r"\b(bodo)\b",
+    "mai-IN": r"\b(maithili)\b",
+    "doi-IN": r"\b(dogri)\b",
     "as-IN":  r"\b(assamese|asm)\b",
     "ne-IN":  r"\b(nepali|nepalese|nep)\b",
     "en-IN":  r"\b(english|eng)\b",
 }
+
+
+# mayura:v1 covers these 11; every other Indic language needs sarvam-translate:v1.
+_MAYURA_LANGS = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+# bulbul:v4-flash has no personas for these TTS languages; use bulbul:v3.
+_NO_V4_FLASH_LANGS = {"ml-IN", "od-IN"}
+
+
+def _detected_language_codes(text: str) -> set[str]:
+    text_lower = text.lower()
+    return {code for code, pattern in _LANG_PATTERNS.items() if re.search(pattern, text_lower)}
 
 
 def _detect_language_code(text: str) -> str | None:
@@ -163,34 +187,82 @@ def _recommend(task: str) -> dict[str, Any]:
             snippet_key=("stt", "python"),
             extras={
                 "mode": "transcribe",
-                "tip_long_audio": "For audio >30s, use /speech-to-text/job/init for the async batch flow.",
+                "tip_long_audio": "For audio >30s, use /speech-to-text/job/v1 for the async batch flow (create job → upload-files → start → poll status → download-files).",
             },
         )
 
     # ---- speech out
-    if re.search(r"\b(tts|text.{0,5}to.{0,5}speech|speak|synthesi[sz]e|voice|read out|narrate)\b", t):
+    if re.search(r"\b(tts|text.{0,5}to.{0,5}speech|speak|synthesi[sz]e|voice|read out|narrate)\b", t) and not re.search(
+        r"\b(voice ?agent|voice ?bot|clon\w*)\b", t
+    ):
+        lang = detected_lang or "hi-IN"
+        if lang in _NO_V4_FLASH_LANGS:
+            return _result(
+                model="bulbul:v3",
+                endpoint="/text-to-speech",
+                why=(
+                    "bulbul:v4-flash is the docs' pick for new integrations, but it has no "
+                    f"voices for {lang}; bulbul:v3 (37 short-name voices) covers all 11 TTS languages."
+                ),
+                language_code=lang,
+                snippet_key=("tts", "python"),
+                extras={"default_speaker": "shubh"},
+            )
         return _result(
-            model="bulbul:v3",
+            model="bulbul:v4-flash",
             endpoint="/text-to-speech",
             why=(
-                "Indic text → speech. bulbul:v3 (37 short-name voices) is the "
-                "default; for low-latency voice agents consider bulbul:v4-flash "
-                "(222 persona speakers like 'simran_en_customer' — speaker IDs "
-                "are model-specific)."
+                "Indic text → speech. bulbul:v4-flash is the latest model and the docs' "
+                "recommendation for new integrations: 222 persona voices "
+                "(`<voice>_<lang>_<style>`, e.g. 'simran_en_customer'), lower price than v3. "
+                "bulbul:v3 (37 short-name voices, default 'shubh') remains the API default when "
+                "`model` is omitted. Speaker IDs are model-specific."
             ),
-            language_code=detected_lang or "hi-IN",
-            snippet_key=("tts", "python"),
+            language_code=lang,
+            snippet_key=("tts", "python-sdk"),
             extras={
-                "default_speaker": "shubh",
-                "tip_speakers":    "Call sarvam_code_speakers('bulbul:v3') or sarvam_code_speakers('bulbul:v4-flash') for the voice list with tone hints.",
-                "v4_flash_example": {"model": "bulbul:v4-flash", "speaker": "simran_en_customer", "target_language_code": "en-IN"},
+                "default_speaker": "shubh_enhi_ads",
+                "tip_speakers": "Call sarvam_code_speakers('bulbul:v4-flash') or sarvam_code_speakers('bulbul:v3') for the voice lists.",
+                "tip_long_text": "/text-to-speech takes up to 2,500 characters; /text-to-speech/stream takes 3,500 and streams raw audio.",
             },
+        )
+
+    # ---- dubbing
+    if re.search(r"\b(dub|dubbing|dubbed)\b", t):
+        return _result(
+            model="—",
+            endpoint="/dubbing/jobs",
+            why=(
+                "Dubbing API — localize video/audio into Indian languages with voice cloning. "
+                "Async job: upload, start, poll, then download exports."
+            ),
+            language_code=detected_lang,
+            snippet_key=None,
+            extras={"note": "Runtime: sarvam_tools_dubbing_submit + sarvam_tools_dubbing_status."},
+        )
+
+    # ---- whole-document translation
+    if re.search(r"\btransla(te|ting|tion)\b", t) and re.search(
+        r"\b(pdf|docx?|pptx?|xlsx?|document|file|word|excel|powerpoint)\b", t
+    ):
+        return _result(
+            model="—",
+            endpoint="/translate/document/jobs",
+            why=(
+                "Document Translation — translates whole PDF/Office/HTML files into up to 12 "
+                "languages per job with the layout preserved (PDF stays PDF). /translate is "
+                "for short text only."
+            ),
+            language_code=detected_lang,
+            snippet_key=None,
+            extras={"note": "Runtime: sarvam_tools_document_translate + sarvam_tools_document_translate_status."},
         )
 
     # ---- text translation
     if re.search(r"\btransla(te|ting)\b", t):
-        # If 22-language coverage signal, pick sarvam-translate.
-        if re.search(r"\b(22|all indi(c|an) languages|all indian|kashmiri|sindhi|santali|bodo|maithili|dogri)\b", t):
+        # sarvam-translate covers 22 languages; mayura only 11. Route by what was asked for.
+        beyond_mayura = _detected_language_codes(t) - _MAYURA_LANGS
+        if beyond_mayura or re.search(r"\b(22|all indi(c|an) languages|all indian)\b", t):
             return _result(
                 model="sarvam-translate:v1",
                 endpoint="/translate",
@@ -218,7 +290,40 @@ def _recommend(task: str) -> dict[str, Any]:
         )
 
     # ---- chat / LLM / agent
-    if re.search(r"\b(voice ?agent|voice ?bot|real.?time (dialogue|chat)|chatbot|conversational)\b", t):
+    if re.search(r"\b(voice ?agent|voice ?bot|calling agent|ivr)\b", t):
+        return _result(
+            model="sarvam-105b-conversations",
+            endpoint="/v1/chat/completions",
+            why=(
+                "A voice agent needs three models: Saaras v4 realtime STT → "
+                "sarvam-105b-conversations (post-trained for live dialogue, reasoning off, 32K "
+                "context) → Bulbul v4 Flash TTS. Wire them with LiveKit or Pipecat, or use "
+                "Sarvam's managed Voice Agents platform instead of building the loop yourself."
+            ),
+            language_code=detected_lang,
+            snippet_key=("llm", "python"),
+            extras={
+                "stack": {
+                    "stt": {"model": "saaras:v4", "endpoint": "wss /speech-to-text-realtime/ws"},
+                    "llm": {
+                        "model": "sarvam-105b-conversations",
+                        "alternative": "sarvam-105b with reasoning_effort='none' on /v2/chat/completions",
+                    },
+                    "tts": {"model": "bulbul:v4-flash", "endpoint": "wss /text-to-speech/ws"},
+                },
+                "frameworks": {
+                    "livekit": "pip install 'livekit-agents[sarvam]' — https://docs.sarvam.ai/api/integration/build-voice-agent-with-live-kit",
+                    "pipecat": "pip install 'pipecat-ai[sarvam]' — https://docs.sarvam.ai/api/integration/build-voice-agent-with-pipecat",
+                },
+                "managed_alternative": (
+                    "Sarvam Voice Agents (no code, phone numbers, campaigns) — "
+                    "https://docs.sarvam.ai/voice-agents/overview. Its own MCP server: "
+                    "https://mcp.sarvam.ai/voice-agents"
+                ),
+                "tip_odia": "Realtime STT uses or-IN for Odia; REST STT and TTS use od-IN.",
+            },
+        )
+    if re.search(r"\b(real.?time (dialogue|chat)|chatbot|conversational)\b", t):
         return _result(
             model="sarvam-105b-conversations",
             endpoint="/v1/chat/completions",
@@ -231,6 +336,18 @@ def _recommend(task: str) -> dict[str, Any]:
             language_code=detected_lang,
             snippet_key=("llm", "python"),
         )
+    if re.search(r"\b(embed\w*|vector search|semantic search|rag|retrieval)\b", t):
+        return _result(
+            model="embeddinggemma-2",
+            endpoint="/v2/embeddings",
+            why=(
+                "EmbeddingGemma 2 — 768-dim text embeddings for search and RAG. Provisioned "
+                "Throughput: contact Sarvam support to enable it for your organisation first."
+            ),
+            language_code=detected_lang,
+            snippet_key=("embeddings", "python"),
+            extras={"note": "Prefix inputs with task prompts, e.g. 'task: search result | query: …' and 'title: none | text: …'."},
+        )
     if re.search(r"\b(chat|llm|agent|generate text|reply|conversation|reasoning|reasoning agent)\b", t):
         return _result(
             model="sarvam-105b",
@@ -242,6 +359,12 @@ def _recommend(task: str) -> dict[str, Any]:
             ),
             language_code=detected_lang,
             snippet_key=("llm", "python"),
+            extras={
+                "open_weight_alternatives": (
+                    "glm5.3, glm5.3-flash, gemma4 and deepseekv4.1-flash-1017 are serverless on "
+                    "/v2/chat/completions and /v2/responses — sarvam_code_snippet('chat_v2')."
+                ),
+            },
         )
 
     # ---- calibrated decisions
@@ -268,10 +391,10 @@ def _recommend(task: str) -> dict[str, Any]:
         return _result(
             model="sarvam-vision",
             endpoint="/doc-ai/v1/job/classify",
-            why="Document AI classify — label a document, or each page, against categories you define.",
+            why="Document AI classify — label a document against categories you define (one decision per document).",
             language_code=detected_lang,
             snippet_key=None,
-            extras={"note": "Send file plus a JSON `request` with config.categories. Poll /doc-ai/v1/job/{job_id}/status, then /results. Check review_required."},
+            extras={"note": "Send file plus a JSON `request` with config.categories (up to 20). Up to 20 pages per request. To label each part of a bundle, split first, then classify each part. Poll /doc-ai/v1/job/{job_id}/status, then /results. Check review_required."},
         )
     if re.search(r"\b(split|separate|segment)\b", t) and re.search(r"\b(document|documents|pdf|pages|bundle|scan)\b", t):
         return _result(
@@ -280,7 +403,7 @@ def _recommend(task: str) -> dict[str, Any]:
             why="Document AI split — divide a bundle of pages into separate child documents.",
             language_code=detected_lang,
             snippet_key=None,
-            extras={"note": "Methods: semantic, fixed_pages, page_ranges, triggers. Poll /doc-ai/v1/job/{job_id}/status, then /results."},
+            extras={"note": "Up to 500 pages per request. Each result segment has a document_ref and its pages. Poll /doc-ai/v1/job/{job_id}/status, then /results."},
         )
 
     # ---- vision / OCR / document
@@ -291,7 +414,7 @@ def _recommend(task: str) -> dict[str, Any]:
             why="Document AI parse — full-document OCR to markdown, HTML, or JSON. Schema fields use /doc-ai/v1/job/extract.",
             language_code=detected_lang,
             snippet_key=None,
-            extras={"note": "Poll /doc-ai/v1/job/{job_id}/status. Up to 30 pages per PDF, 200 MB. Pass output_format md, not markdown."},
+            extras={"note": "Poll /doc-ai/v1/job/{job_id}/status. Parse: up to 20 pages per request, 100 MiB per file. Extract: up to 500 pages. Pass output_format md, not markdown."},
         )
 
     # ---- language detection
@@ -376,12 +499,16 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
                 ))
         else:
             issues.append(_err("text", "Required: `text`, the string to synthesize (max 2500 characters)."))
-        if not body.get("target_language_code"):
-            issues.append(_err("target_language_code", "Required."))
-        elif body["target_language_code"] not in _TTS_LANG_CODES:
+        # The documented field is `language_code`; `target_language_code` is the older
+        # spelling still seen in existing code, so it is tolerated.
+        lang = body.get("language_code") or body.get("target_language_code")
+        lang_field = "language_code" if body.get("language_code") else "target_language_code"
+        if not lang:
+            issues.append(_err("language_code", "Required."))
+        elif lang not in _TTS_LANG_CODES:
             issues.append(_err(
-                "target_language_code",
-                f"'{body['target_language_code']}' not supported by TTS.",
+                lang_field,
+                f"'{lang}' not supported by TTS.",
                 "TTS covers 11 codes; call sarvam_code_languages('tts').",
             ))
         model = body.get("model", "bulbul:v3")
@@ -465,20 +592,26 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
         if t is not None and not (0.0 <= t <= 2.0):
             issues.append(_err("temperature", "Must be between 0.0 and 2.0."))
         max_tokens = body.get("max_tokens")
+        # v1 turns reasoning off with an explicit null; sarvam-105b-conversations never reasons.
+        reasoning_off = "reasoning_effort" in body and body["reasoning_effort"] is None
         if (
             isinstance(max_tokens, int)
-            and max_tokens < 200
-            and not body.get("reasoning_effort")
+            and max_tokens < 1024
+            and not reasoning_off
+            and model != "sarvam-105b-conversations"
         ):
             issues.append(_warn(
                 "max_tokens",
-                f"The sarvam-105b family reasons by default and reasoning tokens count "
-                f"against max_tokens — {max_tokens} can easily be consumed "
-                "entirely by hidden reasoning, returning empty content with "
-                "finish_reason='length'.",
-                "Raise max_tokens (300+), omit it entirely, or set "
-                "reasoning_effort='low' (reduces but doesn't eliminate this).",
+                f"sarvam-105b reasons by default and reasoning tokens count against "
+                f"max_tokens — {max_tokens} can be consumed entirely by hidden reasoning "
+                "(the docs show 199 of 200 tokens going to reasoning), returning empty "
+                "content with finish_reason='length'.",
+                "Omit max_tokens (default 2048), raise it to 1024+, or send "
+                "reasoning_effort: null to turn reasoning off on /v1.",
             ))
+        n = body.get("n")
+        if isinstance(n, int) and n > 1:
+            issues.append(_err("n", "n must be 1; n > 1 returns 400.", "Drop `n` or set it to 1."))
 
     elif endpoint == "/text-analytics":
         if not body.get("text"):

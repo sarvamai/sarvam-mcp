@@ -26,8 +26,40 @@ def test_recommend_picks_saaras_for_indic_transcription():
 def test_recommend_picks_bulbul_for_tts():
     result = _recommend("synthesize Hindi speech for our IVR")
     assert result["matched"]
-    assert result["recommended_model"] == "bulbul:v3"
+    # docs: bulbul:v4-flash is "the latest model, recommended for new integrations"
+    assert result["recommended_model"] == "bulbul:v4-flash"
     assert result["language_code"] == "hi-IN"
+
+
+def test_recommend_falls_back_to_v3_where_v4_flash_has_no_voices():
+    for lang, code in (("Malayalam", "ml-IN"), ("Odia", "od-IN")):
+        result = _recommend(f"read out {lang} news articles as speech")
+        assert result["recommended_model"] == "bulbul:v3" and result["language_code"] == code
+
+
+def test_recommend_voice_agent_returns_full_stack():
+    result = _recommend("build a Hindi voice agent for customer support calls")
+    assert result["recommended_model"] == "sarvam-105b-conversations"
+    assert result["stack"]["stt"]["model"] == "saaras:v4"
+    assert result["stack"]["tts"]["model"] == "bulbul:v4-flash"
+    assert "voice-agents" in result["managed_alternative"]
+
+
+def test_recommend_routes_non_mayura_languages_to_sarvam_translate():
+    for lang in ("Urdu", "Assamese", "Nepali", "Konkani", "Sanskrit", "Manipuri"):
+        result = _recommend(f"translate product descriptions from English to {lang}")
+        assert result["recommended_model"] == "sarvam-translate:v1", lang
+    assert _recommend("translate chat messages to Tamil")["recommended_model"] == "mayura:v1"
+
+
+def test_recommend_routes_documents_and_dubbing():
+    assert _recommend("translate this PDF contract into Hindi")["endpoint"] == "/translate/document/jobs"
+    assert _recommend("dub our training videos into Telugu")["endpoint"] == "/dubbing/jobs"
+
+
+def test_recommend_embeddings():
+    result = _recommend("semantic search over support articles with embeddings")
+    assert result["recommended_model"] == "embeddinggemma-2" and result["endpoint"] == "/v2/embeddings"
 
 
 def test_recommend_picks_sarvam_translate_for_22_langs():
@@ -181,3 +213,17 @@ def test_validate_tts_legacy_inputs_item_over_500_flagged():
 def test_validate_tts_requires_text_or_inputs():
     issues = _validate("/text-to-speech", {"target_language_code": "en-IN"})
     assert [i for i in issues if i["field"] == "text" and i["severity"] == "error"]
+
+
+def test_validate_chat_warns_on_small_max_tokens_unless_reasoning_off():
+    msgs = [{"role": "user", "content": "hi"}]
+    issues = _validate("/v1/chat/completions", {"model": "sarvam-105b", "messages": msgs, "max_tokens": 200})
+    assert any(i["field"] == "max_tokens" for i in issues)
+    off = {"model": "sarvam-105b", "messages": msgs, "max_tokens": 200, "reasoning_effort": None}
+    assert not any(i["field"] == "max_tokens" for i in _validate("/v1/chat/completions", off))
+
+
+def test_validate_chat_rejects_n_above_one():
+    body = {"model": "sarvam-105b", "messages": [{"role": "user", "content": "hi"}], "n": 2}
+    issues = _validate("/v1/chat/completions", body)
+    assert any(i["field"] == "n" and i["severity"] == "error" for i in issues)

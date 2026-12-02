@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sarvam-mcp"
-version = "0.2.14"
-description = "Official Sarvam AI MCP server — STT, TTS, Translate, Transliterate, LLM, Vision OCR for Indic languages"
+version = "0.3.1"
+description = "Official Sarvam AI MCP server — STT, TTS, Dictate, voice cloning, translation, LLMs, Document AI, dubbing"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
