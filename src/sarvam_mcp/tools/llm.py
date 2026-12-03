@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from fastmcp import Context, FastMCP
@@ -27,6 +28,68 @@ ChatRole = Literal["system", "user", "assistant"]
 # V1 accepts low/medium/high; V2 models additionally take none/max (per-model —
 # e.g. kimi-k3.1-pro rejects "none"; the API returns 400 listing valid values).
 ReasoningEffort = Literal["none", "low", "medium", "high", "max"]
+
+
+def _parse_sse_completion(raw: bytes | str) -> dict[str, Any]:
+    """Reassemble an OpenAI-style SSE text/event-stream into a chat completion dict."""
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+    role = "assistant"
+    content_parts: list[str] = []
+    finish_reason: str | None = None
+    model: str | None = None
+    usage: Any = None
+    tool_calls_by_idx: dict[int, dict[str, Any]] = {}
+
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        data_str = line[5:].strip()
+        if not data_str or data_str == "[DONE]":
+            continue
+        chunk = json.loads(data_str)
+        if chunk.get("model"):
+            model = chunk["model"]
+        if chunk.get("usage") is not None:
+            usage = chunk["usage"]
+        for choice in chunk.get("choices") or []:
+            if choice.get("finish_reason"):
+                finish_reason = choice["finish_reason"]
+            delta = choice.get("delta") or {}
+            if delta.get("role"):
+                role = delta["role"]
+            if delta.get("content"):
+                content_parts.append(delta["content"])
+            for tc in delta.get("tool_calls") or []:
+                idx = tc.get("index", 0)
+                entry = tool_calls_by_idx.setdefault(
+                    idx, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+                )
+                if tc.get("id"):
+                    entry["id"] = tc["id"]
+                if tc.get("type"):
+                    entry["type"] = tc["type"]
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    entry["function"]["name"] += fn["name"]
+                if fn.get("arguments"):
+                    entry["function"]["arguments"] += fn["arguments"]
+
+    tool_calls = [tool_calls_by_idx[i] for i in sorted(tool_calls_by_idx)] or None
+    return {
+        "model": model,
+        "usage": usage,
+        "choices": [
+            {
+                "finish_reason": finish_reason,
+                "message": {
+                    "role": role,
+                    "content": "".join(content_parts),
+                    "tool_calls": tool_calls,
+                },
+            }
+        ],
+    }
 
 
 def register(mcp: FastMCP) -> None:
@@ -59,8 +122,7 @@ def register(mcp: FastMCP) -> None:
         ctx: Context,
         messages: list[dict[str, Any]] = Field(
             description=(
-                "OpenAI-style messages: [{'role': 'system'|'user'|'assistant', "
-                "'content': '...'}, ...]"
+                "OpenAI-style messages: [{'role': 'system'|'user'|'assistant', 'content': '...'}, ...]"
             ),
         ),
         model: ChatModel = Field(
@@ -74,7 +136,9 @@ def register(mcp: FastMCP) -> None:
             ),
         ),
         temperature: float | None = Field(
-            default=None, ge=0.0, le=2.0,
+            default=None,
+            ge=0.0,
+            le=2.0,
             description=(
                 "Omit to use the API default for the model and mode: sarvam-105b = 1.0 with "
                 "reasoning on, 0.6 with reasoning off; sarvam-105b-conversations = 0.6; V2 "
@@ -82,7 +146,9 @@ def register(mcp: FastMCP) -> None:
             ),
         ),
         top_p: float | None = Field(
-            default=None, gt=0.0, le=1.0,
+            default=None,
+            gt=0.0,
+            le=1.0,
             description="Omit to use the API default (v1: 1.0; V2 models: 0.95). >0 and <=1.",
         ),
         max_tokens: int | None = Field(default=None, ge=1),
@@ -104,26 +170,35 @@ def register(mcp: FastMCP) -> None:
             description="Streaming via MCP isn't useful for chat — keep False unless testing.",
         ),
         stop: list[str] | None = Field(
-            default=None, description="Up to 4 stop sequences.",
+            default=None,
+            description="Up to 4 stop sequences.",
         ),
         frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         presence_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         seed: int | None = Field(
-            default=None, description="Beta: best-effort deterministic sampling.",
+            default=None,
+            description="Beta: best-effort deterministic sampling.",
         ),
         n: int | None = Field(
-            default=None, ge=1, le=1,
+            default=None,
+            ge=1,
+            le=1,
             description="Only 1 is supported — the API returns 400 for n > 1 (since 2026-11-07).",
         ),
         top_k: int | None = Field(
-            default=None, ge=-1,
+            default=None,
+            ge=-1,
             description="V2 models only. -1 or >=1 enables top-k; 0 is rejected. Not supported on glm5.3.",
         ),
         repetition_penalty: float | None = Field(
-            default=None, gt=0.0, le=2.0, description="V2 models only. >0 and <=2.",
+            default=None,
+            gt=0.0,
+            le=2.0,
+            description="V2 models only. >0 and <=2.",
         ),
         parallel_tool_calls: bool | None = Field(
-            default=None, description="V2 models only. False limits the model to one tool call per turn.",
+            default=None,
+            description="V2 models only. False limits the model to one tool call per turn.",
         ),
         tools: list[dict[str, Any]] = Field(
             default_factory=list,
@@ -136,8 +211,7 @@ def register(mcp: FastMCP) -> None:
         response_format: dict[str, Any] | None = Field(
             default=None,
             description=(
-                "Structured output: {'type': 'json_object'} or "
-                "{'type': 'json_schema', 'json_schema': {...}}."
+                "Structured output: {'type': 'json_object'} or {'type': 'json_schema', 'json_schema': {...}}."
             ),
         ),
     ) -> dict[str, Any]:
@@ -223,6 +297,8 @@ def register(mcp: FastMCP) -> None:
                     raise better from exc
                 raise
             metrics.merge(call)
+            if isinstance(payload, (bytes, str)):
+                payload = _parse_sse_completion(payload)
 
         choice = (payload.get("choices") or [{}])[0]
         message = choice.get("message") or {}
