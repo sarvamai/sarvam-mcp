@@ -43,6 +43,7 @@ SERVERLESS_MODELS = frozenset(
         "gemma4",
         "deepseekv4.1-flash-1017",
         "deepseekv4.1-flash-1017-interactive",
+        "qwen38-27b",
     }
 )
 
@@ -50,7 +51,6 @@ SERVERLESS_MODELS = frozenset(
 PROVISIONED_MODELS: dict[str, str] = {
     "deepseekv4-pro": "Chat Completion V2 and Responses",
     "kimi-k3.1-pro": "Chat Completion V2 and Responses",
-    "qwen38-27b": "Chat Completion V2 and Responses",
     "clef": "Decisions API (POST /v2/systemone)",
     "embeddinggemma-2": "Embeddings (POST /v2/embeddings)",
 }

@@ -46,7 +46,10 @@ def register(mcp: FastMCP) -> None:
             ),
         ),
         source_language_code: LanguageCode = Field(
-            description="Source BCP-47 code, or 'auto' to auto-detect.",
+            description=(
+                "Source BCP-47 code, or 'auto' to auto-detect "
+                "(mayura:v1 only — sarvam-translate:v1 rejects it)."
+            ),
         ),
         target_language_code: LanguageCode = Field(description="Target BCP-47 code."),
         model: TranslateModel = Field(
@@ -70,6 +73,11 @@ def register(mcp: FastMCP) -> None:
         sc = await ready_ctx(ctx)
         # Upstream /translate accepts "auto", not "unknown".
         src = "auto" if source_language_code == "unknown" else source_language_code
+        if src == "auto" and model != "mayura:v1":
+            raise ValueError(
+                "source_language_code='auto' is only supported by mayura:v1 — "
+                f"{model} returns 400. Pass the source language explicitly."
+            )
         body: dict[str, Any] = {
             "input": input,
             "source_language_code": src,

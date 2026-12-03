@@ -25,9 +25,9 @@ from sarvam_mcp.tools.vision import _guess_doc_mime
 
 DUBBING_BASE = "/dubbing/jobs"
 # Documented values (docs.sarvam.ai /dubbing/jobs): video (dubbed MP4), audio (dubbed voice over the
-# background, .wav), audio_vocals (dubbed voice alone, .wav), srt, vtt. `mp3` is NOT in the API docs;
-# it is kept only so existing callers keep working.
-ExportOption = Literal["video", "audio", "audio_vocals", "srt", "vtt", "mp3"]
+# background, .wav), audio_vocals (dubbed voice alone, .wav), srt, vtt. `mp3` was removed: the API
+# returns 400 for it and no MP3 exports have been produced since 2026-09-25.
+ExportOption = Literal["video", "audio", "audio_vocals", "srt", "vtt"]
 PacePreset = Literal["slow", "moderate", "normal", "fast"]
 Register = Literal[
     "formal",
@@ -73,7 +73,7 @@ def register(mcp: FastMCP) -> None:
             default=None,
             description=(
                 "Formats to auto-export per language: video, audio, audio_vocals, srt, vtt. "
-                "Omit to get only the dubbed MP4. (`mp3` is accepted but undocumented.)"
+                "Omit to get only the dubbed MP4."
             ),
         ),
         voice_cloning: bool = Field(default=True),
@@ -82,7 +82,10 @@ def register(mcp: FastMCP) -> None:
             description="Preset voice when voice_cloning is false.",
         ),
         pace_preset: PacePreset = Field(default="normal"),
-        num_speakers: int = Field(default=1, ge=1),
+        num_speakers: int = Field(
+            default=1, ge=-1, le=10,
+            description="Distinct voices in the source: 1-10, or -1 to auto-detect (0 is rejected).",
+        ),
         register: Register = Field(default="auto"),
         job_name: str | None = Field(default=None),
         disable_watermark: bool = Field(default=False),
@@ -102,6 +105,8 @@ def register(mcp: FastMCP) -> None:
             raise FileNotFoundError(f"Media file not found: {path}")
         if not target_langs:
             raise ValueError("target_langs must contain at least one language.")
+        if num_speakers == 0:
+            raise ValueError("num_speakers must be -1 (auto-detect) or between 1 and 10.")
 
         body: dict[str, Any] = {
             "src_lang": src_lang,

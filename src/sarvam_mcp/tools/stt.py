@@ -128,8 +128,8 @@ def register(mcp: FastMCP) -> None:
             default=None,
             description=(
                 "saaras:v4 only. Up to 50 domain-specific terms (max 64 chars each) "
-                "to bias recognition toward — names, jargon, brand terms. Ignored "
-                "by saaras:v3."
+                "to bias recognition toward — names, jargon, brand terms. Rejected "
+                "(400) by saaras:v3."
             ),
         ),
     ) -> dict[str, Any]:
@@ -176,8 +176,8 @@ def register(mcp: FastMCP) -> None:
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Transcribe a long audio file (>30 s) using the batch job pipeline. "
-            "Runs the full flow automatically: create job → upload audio to Azure "
-            "Blob → start processing → poll until complete → return transcript.\n\n"
+            "Runs the full flow automatically: create job → upload audio to the "
+            "presigned storage URL → start processing → poll until complete → return transcript.\n\n"
             "Supports diarization, timestamps, all Saaras v4/v3 output modes, "
             "v4-only keyterms, and an optional webhook callback instead of polling."
         ),
@@ -231,7 +231,7 @@ def register(mcp: FastMCP) -> None:
             default=None,
             description=(
                 "saaras:v4 only. Up to 50 domain-specific terms (max 64 chars each) "
-                "to bias recognition toward. Ignored by saaras:v3."
+                "to bias recognition toward. Rejected (400) by saaras:v3."
             ),
         ),
         callback_url: str | None = Field(
@@ -296,8 +296,8 @@ def register(mcp: FastMCP) -> None:
                 if not upload_urls:
                     raise RuntimeError(f"No upload URLs returned for job {job_id}")
 
-                # Step 3: PUT audio bytes to Azure Blob
-                await ctx.info("Uploading audio to Azure Blob…")
+                # Step 3: PUT audio bytes to the presigned URL (Azure or AWS, per file_metadata)
+                await ctx.info("Uploading audio…")
                 file_details = next(iter(upload_urls.values()))
                 presigned_url = file_details["file_url"]
                 file_metadata = file_details.get("file_metadata") or {}
@@ -489,7 +489,8 @@ def register(mcp: FastMCP) -> None:
         pcm, sample_rate = _read_realtime_wav(path)
 
         params: dict[str, str] = {
-            "language_code": "auto" if language_code == "unknown" else language_code,
+            # Realtime WS spells Odia or-IN (od-IN -> 4000 "Unsupported language_code").
+            "language_code": {"unknown": "auto", "od-IN": "or-IN"}.get(language_code, language_code),
             "model": model,
             "mode": mode,
             "encoding": "linear16",

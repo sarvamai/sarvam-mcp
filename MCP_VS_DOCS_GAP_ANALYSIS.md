@@ -50,7 +50,7 @@ Source of truth used: `openapi.json`, `openapi-v2.json`, `fern/asyncapi.yml`, `p
 
 Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V2 feature support", "V2 behaviour notes"), `models/open-source/overview.mdx` ("Provisioned Throughput"), `fern/overrides-v2.yml` (the effective V2 spec text), `openapi-v2.json`.
 
-- **Provisioned Throughput = contact Sarvam support.** `deepseekv4-pro`, `kimi-k3.1-pro`, `qwen38-27b` (chat/Responses), `clef` (Decisions) and `embeddinggemma-2` (embeddings) are set up per workload and enabled per organisation. Without access `deepseekv4-pro` returns 400 ("…not enabled for your organisation", still listed in `GET /v2/models`); the rest return 404 and are not listed.
+- **Provisioned Throughput = contact Sarvam support.** `deepseekv4-pro`, `kimi-k3.1-pro` (chat/Responses), `clef` (Decisions) and `embeddinggemma-2` (embeddings) are set up per workload and enabled per organisation. Without access `deepseekv4-pro` returns 400 ("…not enabled for your organisation", still listed in `GET /v2/models`); the rest return 404 and are not listed.
 - `sarvam-105b-conversations` **is** served on V2 and Responses (reasoning level accepted but ignored). An earlier note in this file that called it V1-only was wrong.
 - V2 was reachable only as a side effect of `sarvam_tools_llm_complete` routing; it now has its own tool, `sarvam_tools_chat_v2_complete`.
 
@@ -136,7 +136,7 @@ Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V
 | `deepseekv4.1-flash-1017-interactive` | Serverless | New 2026-11-07, >200 tok/s |
 | `deepseekv4-pro` | Provisioned Throughput | 2026-10-20 |
 | `kimi-k3.1-pro` | Provisioned Throughput | 2026-11-06 (replaces `kimi-k3`) |
-| `qwen38-27b` | Provisioned Throughput | 2026-11-06 |
+| `qwen38-27b` | Serverless (was Provisioned Throughput until the 2026-12 docs; live-confirmed 2026-12-03) | 2026-11-06 |
 | `clef` | Provisioned Throughput (decision model) | 2026-11-06 |
 | `embeddinggemma-2` | Provisioned Throughput | 2026-11-06 |
 | `kimi-k3`, `mimo-v2.6-flash`, `mimo-v2.6-pro` | **No longer offered** | 2026-11-06 |
