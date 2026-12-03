@@ -146,8 +146,6 @@ _LANG_PATTERNS = {
 
 # mayura:v1 covers these 11; every other Indic language needs sarvam-translate:v1.
 _MAYURA_LANGS = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
-# bulbul:v4-flash has no personas for these TTS languages; use bulbul:v3.
-_NO_V4_FLASH_LANGS = {"ml-IN", "od-IN"}
 
 
 def _detected_language_codes(text: str) -> set[str]:
@@ -196,18 +194,6 @@ def _recommend(task: str) -> dict[str, Any]:
         r"\b(voice ?agent|voice ?bot|clon\w*)\b", t
     ):
         lang = detected_lang or "hi-IN"
-        if lang in _NO_V4_FLASH_LANGS:
-            return _result(
-                model="bulbul:v3",
-                endpoint="/text-to-speech",
-                why=(
-                    "bulbul:v4-flash is the docs' pick for new integrations, but it has no "
-                    f"voices for {lang}; bulbul:v3 (37 short-name voices) covers all 11 TTS languages."
-                ),
-                language_code=lang,
-                snippet_key=("tts", "python"),
-                extras={"default_speaker": "shubh"},
-            )
         return _result(
             model="bulbul:v4-flash",
             endpoint="/text-to-speech",

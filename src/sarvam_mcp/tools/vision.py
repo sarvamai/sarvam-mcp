@@ -55,7 +55,8 @@ def register(mcp: FastMCP) -> None:
             "Full-document OCR that keeps layout, reading order, and tables. "
             "Output is markdown (`md`), HTML, or JSON.\n\n"
             "Uploads the file, polls until a terminal status, and returns the "
-            "download URL. Limit: 20 pages per request (PDF or ZIP of JPG/PNG pages). "
+            "download URL. Limit: 20 pages per request "
+            "(PDF, PNG, JPEG, TIFF, .docx, or a flat ZIP of JPG/PNG pages). "
             "Use `language` (not language_code). "
             "Pass `md`, not `markdown`."
         ),
@@ -64,7 +65,7 @@ def register(mcp: FastMCP) -> None:
         ctx: Context,
         document_path: str | None = Field(
             default=None,
-            description="Local path to a PDF, PNG, JPEG, or ZIP. Up to 20 pages per request.",
+            description="Local path to a PDF, PNG, JPEG, TIFF, .docx, or ZIP. Up to 20 pages per request.",
         ),
         document_base64: str | None = Field(
             default=None, description="Base64-encoded document (for remote MCP).",
@@ -138,7 +139,8 @@ def register(mcp: FastMCP) -> None:
             "GET /doc-ai/v1/job/{job_id}/results (always JSON); with output_format csv or xlsx "
             "it also returns a `download` link to that file.\n\n"
             "For full-document OCR to markdown or HTML, use sarvam_tools_vision_parse.\n\n"
-            "Limit: 500 pages per request (PDF or ZIP of JPG/PNG pages). `mode='advanced'` adds "
+            "Limit: 500 pages per request (PDF, PNG, JPEG, TIFF, .docx, or a flat ZIP of JPG/PNG "
+            "pages). `mode='advanced'` adds "
             "a second whole-document pass — slower and priced higher per page (₹2.50 vs ₹1.00)."
         ),
     )
@@ -146,7 +148,7 @@ def register(mcp: FastMCP) -> None:
         ctx: Context,
         document_path: str | None = Field(
             default=None,
-            description="Local path to a PDF, PNG, JPEG, or ZIP. Up to 500 pages per request.",
+            description="Local path to a PDF, PNG, JPEG, TIFF, .docx, or ZIP. Up to 500 pages per request.",
         ),
         document_base64: str | None = Field(
             default=None, description="Base64-encoded document (for remote MCP).",
@@ -257,8 +259,9 @@ def register(mcp: FastMCP) -> None:
             "classification_status='mixed' — split it first. Check `review_required` before trusting a "
             "label; `confidence` can be null. To classify each part of a bundle, split it first "
             "and pass each segment's `document_ref` here instead of a file.\n\n"
-            "Limits: 20 pages per request, up to 200 categories, 512 MiB per document (files "
-            "over ~90 MiB are sent through the upload flow automatically). PDF, PNG, JPEG or TIFF."
+            "Limits: 20 pages per request, up to 20 categories, 512 MiB per document (files "
+            "over ~90 MiB are sent through the upload flow automatically). "
+            "PDF, PNG, JPEG, TIFF or .docx (not ZIP)."
         ),
     )
     async def sarvam_vision_classify(
@@ -280,10 +283,9 @@ def register(mcp: FastMCP) -> None:
         categories: list[dict[str, Any]] | None = Field(
             default=None,
             description=(
-                "Up to 200 categories, e.g. [{'type': 'invoice', 'description': 'A supplier bill "
+                "Up to 20 categories, e.g. [{'type': 'invoice', 'description': 'A supplier bill "
                 "with totals', 'identifier_key': 'invoice number'}]. `type` is required (max 200 "
-                "chars); `description` (max 2000) and `identifier_key` are optional; "
-                "`positive_examples` / `negative_examples` (up to 8 each) are also accepted."
+                "chars); `description` (max 2000) and `identifier_key` are optional."
             ),
         ),
         instructions: str | None = Field(
@@ -385,13 +387,15 @@ def register(mcp: FastMCP) -> None:
             "`method`. Each segment keeps its original page numbers and a `document_ref`. Pass "
             "`categories` to also label each segment (set `classify_segments=False` to split only).\n\n"
             "Use `instructions` to guide the split, `page_ranges` to limit pages, and "
-            "`must_keep_together` / `must_split_before` to force boundaries.\n\n"
+            "`must_split_before` to force boundaries (`must_keep_together` only where "
+            "GET /doc-ai/v1/capabilities enables it; otherwise 422).\n\n"
             "Uploads the file, polls until a terminal status, and returns the result "
             "from GET /doc-ai/v1/job/{job_id}/results. `completed` means processing "
             "finished, not that every segment passed review — check each segment's "
             "review_required.\n\n"
-            "Limits: 500 pages, up to 200 categories, 512 MiB per document (files over ~90 MiB are "
-            "sent through the upload flow automatically). PDF, PNG, JPEG or TIFF."
+            "Limits: 500 pages, up to 20 categories, 512 MiB per document (files over ~90 MiB are "
+            "sent through the upload flow automatically). "
+            "PDF, PNG, JPEG, TIFF or .docx (not ZIP)."
         ),
     )
     async def sarvam_vision_split(
@@ -413,9 +417,9 @@ def register(mcp: FastMCP) -> None:
         categories: list[dict[str, Any]] | None = Field(
             default=None,
             description=(
-                "Up to 200 categories to label each child document: {'type' (required), "
-                "'description', 'identifier_key' (fills each document's `identifier`), "
-                "'positive_examples', 'negative_examples'}. Omit to leave segments unlabelled."
+                "Up to 20 categories to label each child document: {'type' (required), "
+                "'description', 'identifier_key' (fills each document's `identifier`)}. "
+                "Omit to leave segments unlabelled."
             ),
         ),
         classify_segments: bool | None = Field(
@@ -433,7 +437,11 @@ def register(mcp: FastMCP) -> None:
         ),
         must_keep_together: list[dict[str, int]] | None = Field(
             default=None,
-            description="Page runs that must stay in one document, e.g. [{'start': 3, 'end': 4}].",
+            description=(
+                "Page runs that must stay in one document, e.g. [{'start': 3, 'end': 4}]. Not enabled "
+                "on every account: check GET /doc-ai/v1/capabilities features.must_keep_together, "
+                "otherwise the API returns 422 UNSUPPORTED_CAPABILITY."
+            ),
         ),
         must_split_before: list[int] | None = Field(
             default=None, description="Pages that always start a new document, e.g. [5, 9].",

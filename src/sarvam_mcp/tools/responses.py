@@ -7,7 +7,7 @@ A stateless alternative to chat completions. Each call stands alone:
 nested chat-completions shape. ``n``, ``seed`` are ignored; the open-weight models
 reject ``stop`` and ``n``.
 
-Provisioned Throughput models (``deepseekv4-pro``, ``kimi-k3.1-pro``, ``qwen38-27b``) are
+Provisioned Throughput models (``deepseekv4-pro``, ``kimi-k3.1-pro``) are
 enabled per organisation — contact Sarvam support to get access.
 """
 
@@ -86,8 +86,8 @@ def register(mcp: FastMCP) -> None:
             "Create a model response with the stateless Responses API (POST /v2/responses). "
             "`input` is a string or a list of input items; replay the whole conversation every call. "
             "Models: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017, "
-            "deepseekv4.1-flash-1017-interactive, sarvam-105b-conversations (serverless) and "
-            "deepseekv4-pro, kimi-k3.1-pro, qwen38-27b (PROVISIONED THROUGHPUT — enabled per "
+            "deepseekv4.1-flash-1017-interactive, sarvam-105b-conversations, qwen38-27b (serverless) and "
+            "deepseekv4-pro, kimi-k3.1-pro (PROVISIONED THROUGHPUT — enabled per "
             "organisation; contact Sarvam support, support@sarvam.ai, with the model and expected "
             "volume). Set `max_output_tokens` — there is no default cap.\n\n"
             "Reasoning effort per model: glm5.3 / glm5.3-flash / gemma4 low|high only (the literal "

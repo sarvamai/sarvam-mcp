@@ -6,7 +6,7 @@ Sarvam models and only routes here as a convenience) this tool exposes the whole
 log probabilities, ``extra_body``, session affinity, ``developer``/``tool`` roles, image input
 and the per-model reasoning rules.
 
-Provisioned Throughput models (``deepseekv4-pro``, ``kimi-k3.1-pro``, ``qwen38-27b``) are
+Provisioned Throughput models (``deepseekv4-pro``, ``kimi-k3.1-pro``) are
 enabled per organisation — contact Sarvam support to get access.
 """
 
@@ -136,10 +136,10 @@ def register(mcp: FastMCP) -> None:
             "`sarvam-105b-conversations` (32K ctx, reasoning off only) is served here too.\n\n"
             "Serverless (any key): sarvam-105b, sarvam-105b-conversations, glm5.3, glm5.3-flash, "
             "gemma4, deepseekv4.1-flash-1017, "
-            "deepseekv4.1-flash-1017-interactive.\n"
+            "deepseekv4.1-flash-1017-interactive, qwen38-27b.\n"
             "PROVISIONED THROUGHPUT (enabled per organisation — contact Sarvam support at "
-            "support@sarvam.ai with the model and expected volume): deepseekv4-pro, kimi-k3.1-pro, "
-            "qwen38-27b. Without access deepseekv4-pro returns 400 and the others 404; run "
+            "support@sarvam.ai with the model and expected volume): deepseekv4-pro, kimi-k3.1-pro. "
+            "Without access deepseekv4-pro returns 400 and kimi-k3.1-pro 404; run "
             "sarvam_tools_list_models to see what your key can use.\n\n"
             "Per-model rules (checked before the call): `n` must be 1; reasoning_effort 'none' only "
             "on deepseekv4.1-flash-1017[-interactive], deepseekv4-pro, qwen38-27b (glm5.3, "

@@ -31,10 +31,11 @@ def test_recommend_picks_bulbul_for_tts():
     assert result["language_code"] == "hi-IN"
 
 
-def test_recommend_falls_back_to_v3_where_v4_flash_has_no_voices():
+def test_recommend_v4_flash_for_malayalam_and_odia():
+    # docs: "Malayalam and Odia work with any v4 persona" (live 200, 2026-12-03)
     for lang, code in (("Malayalam", "ml-IN"), ("Odia", "od-IN")):
         result = _recommend(f"read out {lang} news articles as speech")
-        assert result["recommended_model"] == "bulbul:v3" and result["language_code"] == code
+        assert result["recommended_model"] == "bulbul:v4-flash" and result["language_code"] == code
 
 
 def test_recommend_voice_agent_returns_full_stack():

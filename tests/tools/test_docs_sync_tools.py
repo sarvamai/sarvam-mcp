@@ -92,7 +92,7 @@ async def test_provisioned_model_404_gets_access_hint(make_server, httpx_mock):
         await call_tool(
             make_server(llm),
             "sarvam_tools_llm_complete",
-            model="qwen38-27b",
+            model="kimi-k3.1-pro",
             messages=[{"role": "user", "content": "x"}],
         )
 
