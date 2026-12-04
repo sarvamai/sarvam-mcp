@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from fastmcp import Context, FastMCP
@@ -101,7 +102,11 @@ def register(mcp: FastMCP) -> None:
         ),
         stream: bool = Field(
             default=False,
-            description="Streaming via MCP isn't useful for chat — keep False unless testing.",
+            description=(
+                "Request a server-sent-event stream from the API. The tool still returns one "
+                "result: the chunks are assembled into the same shape as a non-streaming call. "
+                "Keep False unless testing the streaming path."
+            ),
         ),
         stop: list[str] | None = Field(
             default=None, description="Up to 4 stop sequences.",
@@ -224,6 +229,14 @@ def register(mcp: FastMCP) -> None:
                 raise
             metrics.merge(call)
 
+        if isinstance(payload, (bytes, str)):
+            # stream=True answers text/event-stream, which the client hands back unparsed.
+            payload = assemble_sse_chat(payload)
+        if not isinstance(payload, dict):
+            raise SarvamAPIError(
+                f"Unexpected chat response type {type(payload).__name__}; expected JSON or an SSE stream."
+            )
+
         choice = (payload.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         finish_reason = choice.get("finish_reason")
@@ -254,3 +267,82 @@ def register(mcp: FastMCP) -> None:
                     "Increase max_tokens or omit it for the full response."
                 )
         return result
+
+
+def assemble_sse_chat(raw: bytes | str) -> dict[str, Any]:
+    """Fold an OpenAI-style ``chat.completion.chunk`` SSE stream into the shape of a
+    non-streaming ``chat.completion`` response (first choice only; ``n`` is always 1).
+
+    Content deltas are joined; ``tool_calls`` deltas are merged by ``index`` with their
+    ``arguments`` fragments concatenated; ``finish_reason``, ``usage`` and ``model`` come
+    from whichever chunk carries them. ``reasoning_content`` deltas are dropped, matching
+    the non-streaming result, which does not return reasoning either.
+    """
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+    content: list[str] = []
+    role = "assistant"
+    tool_calls: dict[int, dict[str, Any]] = {}
+    finish_reason: str | None = None
+    usage: dict[str, Any] | None = None
+    model: str | None = None
+    saw_chunk = False
+
+    for line in text.splitlines():
+        if not line.startswith("data:"):
+            continue  # blank separators, `event:` / `id:` fields, `:` keep-alive comments
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            chunk = json.loads(data)
+        except ValueError as exc:
+            raise SarvamAPIError(f"Malformed chunk in chat stream: {data[:200]}", body=text[:2000]) from exc
+        if not isinstance(chunk, dict):
+            continue
+        if chunk.get("error"):
+            err = chunk["error"]
+            message = err.get("message") if isinstance(err, dict) else str(err)
+            request_id = err.get("request_id") if isinstance(err, dict) else None
+            raise SarvamAPIError(
+                f"Chat stream failed: {message}", request_id=request_id, body=text[:2000]
+            )
+        saw_chunk = True
+        model = chunk.get("model") or model
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        for choice in chunk.get("choices") or []:
+            if choice.get("index", 0) != 0:
+                continue
+            delta = choice.get("delta") or {}
+            role = delta.get("role") or role
+            if delta.get("content"):
+                content.append(delta["content"])
+            for tc in delta.get("tool_calls") or []:
+                slot = tool_calls.setdefault(
+                    tc.get("index", 0),
+                    {"id": None, "type": "function", "function": {"name": "", "arguments": ""}},
+                )
+                if tc.get("id"):
+                    slot["id"] = slot["id"] or tc["id"]
+                if tc.get("type"):
+                    slot["type"] = tc["type"]
+                fn = tc.get("function") or {}
+                if fn.get("name") and not slot["function"]["name"]:
+                    slot["function"]["name"] = fn["name"]
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += fn["arguments"]
+            finish_reason = choice.get("finish_reason") or finish_reason
+
+    if not saw_chunk:
+        raise SarvamAPIError("Chat stream ended without any chunks.", body=text[:2000])
+
+    message: dict[str, Any] = {
+        "role": role,
+        "content": "".join(content) or None,
+        "tool_calls": [tool_calls[i] for i in sorted(tool_calls)] or None,
+    }
+    return {
+        "model": model,
+        "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
+        "usage": usage,
+    }
