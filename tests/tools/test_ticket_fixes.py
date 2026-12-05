@@ -185,3 +185,43 @@ def test_server_json_matches_pyproject_version():
 def test_no_obsolete_batch_stt_path_in_builder_text():
     for f in (ROOT / "src" / "sarvam_mcp" / "code").glob("*.py"):
         assert "/speech-to-text/job/init" not in f.read_text(), f.name
+
+
+# ---- #147 localize strings_remaining counts entries after a failure --------
+
+
+async def test_localize_kv_strings_remaining_counts_lines_after_failure(
+    make_server, httpx_mock, tmp_path
+):
+    src = tmp_path / "app.en.properties"
+    src.write_text(
+        "# greeting file\n"
+        "greeting=Hello\n"
+        "thanks=Thank you\n"
+        "farewell=Goodbye\n"
+        "reminder=See you tomorrow\n"
+        "\n"
+        "empty=\n"
+    )
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/translate",
+        json={"translated_text": "नमस्ते"},
+    )
+    httpx_mock.add_response(  # second request fails: rate limit needs a top-up
+        url="https://api.sarvam.ai/translate",
+        status_code=429,
+        json={"error": {"message": "Seat budget used", "code": "seat_budget_exhausted_error"}},
+    )
+    out = await call_tool(
+        make_server(localize),
+        "sarvam_tools_localize",
+        source_path=str(src),
+        target_language_code="hi-IN",
+    )
+    assert out["complete"] is False
+    assert out["strings_translated"] == 1
+    # thanks (failed) + farewell + reminder are still untranslated
+    assert out["strings_remaining"] == 3
+    written = (tmp_path / "app.hi-IN.properties").read_text()
+    assert "greeting= नमस्ते" in written
+    assert "farewell=Goodbye" in written
