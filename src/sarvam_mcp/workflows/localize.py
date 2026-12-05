@@ -139,9 +139,6 @@ def register(mcp: FastMCP) -> None:
                 total = 0
                 out_lines: list[str] = []
                 for raw in lines:
-                    if failure is not None:
-                        out_lines.append(raw)  # keep the rest untranslated
-                        continue
                     if "=" not in raw or raw.lstrip().startswith("#"):
                         out_lines.append(raw)
                         continue
@@ -149,6 +146,12 @@ def register(mcp: FastMCP) -> None:
                     value = value.strip()
                     if not value:
                         out_lines.append(raw)
+                        continue
+                    if failure is not None:
+                        # Count eligible lines that are left untranslated too,
+                        # so strings_remaining is exact.
+                        total += 1
+                        out_lines.append(raw)  # keep the rest untranslated
                         continue
                     if count >= max_strings:
                         out_lines.append(raw)
