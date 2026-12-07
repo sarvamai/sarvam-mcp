@@ -4,17 +4,29 @@
 
 from __future__ import annotations
 
+import json
 import re
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.code import _data
 from sarvam_mcp.code._snippets import SNIPPETS
+from sarvam_mcp.tools._chat_models import (
+    CANNOT_DISABLE_THINKING,
+    NO_LOGPROBS_CHAT,
+    NO_TOP_K_CHAT,
+    PROVISIONED_MODELS,
+    RESPONSES_EFFORTS,
+    SERVERLESS_MODELS,
+    STOP_MAX_FOUR,
+    V2ChatModel,
+)
 
 SnippetApi = Literal[
     "stt", "tts", "translate", "llm", "chat_v2", "responses", "decisions", "embeddings",
+    "dictate", "voice_clone",
 ]
 SnippetLanguage = Literal["python", "python-sdk", "javascript", "typescript", "curl"]
 
@@ -27,7 +39,8 @@ def register(mcp: FastMCP) -> None:
             "Return a copy-paste-ready code snippet for calling a Sarvam API. The agent "
             "should use this as the starting point when adding Sarvam to an existing "
             "codebase. APIs: stt, tts, translate, llm (/v1 chat, sarvam-105b), chat_v2 "
-            "(/v2 chat, open-weight models), responses, decisions (Sarvam Prism), embeddings. "
+            "(/v2 chat, open-weight models), responses, decisions (Sarvam Prism), embeddings, "
+            "dictate, voice_clone. "
             "Languages: python (raw HTTP), python-sdk (official `sarvamai` SDK), javascript, "
             "typescript, curl — not every pair exists; a miss lists what does. Snippets "
             "assume `SARVAM_API_KEY` is set in the env."
@@ -35,7 +48,14 @@ def register(mcp: FastMCP) -> None:
     )
     async def sarvam_code_snippet(
         ctx: Context,
-        api: SnippetApi = Field(description="Which Sarvam API."),
+        api: SnippetApi = Field(
+            description=(
+                "Which Sarvam API: stt | tts | translate | llm (/v1/chat/completions) | "
+                "chat_v2 (/v2/chat/completions) | responses (/v2/responses) | "
+                "decisions (/v2/systemone) | embeddings (/v2/embeddings) | "
+                "dictate (/v2/dictate) | voice_clone (/voices/create + /voices/clone)."
+            ),
+        ),
         language: SnippetLanguage = Field(
             default="python",
             description="Programming language for the snippet.",
@@ -100,6 +120,10 @@ def register(mcp: FastMCP) -> None:
             "/text-lid",
             "/text-analytics",
             "/v1/chat/completions",
+            "/v2/chat/completions",
+            "/v2/responses",
+            "/v2/embeddings",
+            "/v2/dictate",
         ] = Field(description="The Sarvam endpoint."),
         body: dict[str, Any] = Field(
             description="The draft request body the agent is about to send.",
@@ -165,6 +189,123 @@ def _recommend(task: str) -> dict[str, Any]:
     """Heuristic decision tree over the task description."""
     t = task.lower()
     detected_lang = _detect_language_code(t)
+
+    # The new-API checks run first: their keywords overlap the broader STT / TTS /
+    # chat patterns below ("voice", "chat", "audio").
+
+    # ---- voice cloning
+    if re.search(r"\b(clon(e|ed|es|ing)|custom voice|own voice|my voice|brand voice)\b", t):
+        return _result(
+            model="Instant Voice Cloning (beta)",
+            endpoint="/voices/create + /voices/clone",
+            why=(
+                "Save a reference voice once with POST /voices/create (10-15 s of one clear speaker), "
+                "keep the returned voice_id, then speak any text in it with POST /voices/clone."
+            ),
+            language_code=detected_lang or "hi-IN",
+            snippet_key=("voice_clone", "python"),
+            extras={
+                "note": (
+                    "Only clone voices you have consent to use. /voices/clone takes <=1000 chars per "
+                    "call; outputs are watermarked (check with POST /voices/watermark/detect). "
+                    "Starter orgs can keep 50 voices; DELETE /voices/delete/{voice_id} frees a slot."
+                ),
+            },
+        )
+
+    # ---- dictation (speech -> cleaned-up, finished text)
+    if re.search(r"\b(dictat\w*|voice typing|speech to (clean|finished|formatted) text|voice notes? to text)\b", t):
+        return _result(
+            model="dictate-v1",
+            endpoint="/v2/dictate",
+            why=(
+                "Dictate turns speech into finished text: it removes fillers, applies your style "
+                "rules and custom vocabulary, and reports each correction. Use it instead of raw "
+                "STT when the output is meant to be read, not analysed."
+            ),
+            language_code=detected_lang or "auto",
+            snippet_key=("dictate", "python"),
+            extras={
+                "mode": "transcribe",
+                "tip_long_audio": (
+                    "/v2/dictate takes clips up to 30 s. For up to 1 h, POST the same fields to "
+                    "/v2/dictate/jobs and poll GET /v2/dictate/jobs/{job_id} (every 5 s or slower)."
+                ),
+            },
+        )
+
+    # ---- embeddings / semantic search / RAG
+    if re.search(
+        r"\b(embed(ding)?s?|semantic search|vector (search|db|database|store)|similarity|"
+        r"similar (documents|texts)|rag|retriev\w*|cluster(ing)? (texts?|documents)|dedup\w*)\b",
+        t,
+    ):
+        return _result(
+            model="embeddinggemma-2",
+            endpoint="/v2/embeddings",
+            why=(
+                "EmbeddingGemma 2 returns 768-dim vectors (OpenAI-compatible) for search, RAG, "
+                "clustering and similarity. Pair it with sarvam-105b or a /v2 chat model for the "
+                "generation step of RAG."
+            ),
+            language_code=detected_lang,
+            snippet_key=("embeddings", "python"),
+            extras={
+                "access": (
+                    "Provisioned Throughput: enabled per organisation. Contact Sarvam support if "
+                    "/v2/embeddings returns 404."
+                ),
+                "tip_prefix": (
+                    "The API adds no task prefix. Prepend 'task: search result | query: ' to queries "
+                    "and 'title: none | text: ' to documents."
+                ),
+            },
+        )
+
+    # ---- open-weight models / multimodal chat (/v2 only)
+    if re.search(
+        r"\b(glm|gemma|deepseek|kimi|qwen|open.?weights?|open.?source (model|llm)|multimodal|"
+        r"image (input|understanding)|describe (an |the )?images?|1m context|million.?token)\b",
+        t,
+    ):
+        return _result(
+            model="gemma4",
+            endpoint="/v2/chat/completions",
+            why=(
+                "The open-weight models are served only on /v2/chat/completions (and /v2/responses). "
+                "gemma4 is serverless, takes image input and runs with reasoning off by default; "
+                "glm5.3-flash and deepseekv4.1-flash-1017 also take images and have a 1M-token context."
+            ),
+            language_code=detected_lang,
+            snippet_key=("chat_v2", "python"),
+            extras={
+                "serverless_models": sorted(SERVERLESS_MODELS - {"sarvam-prism"}),
+                "provisioned_models": sorted(
+                    m for m, api in PROVISIONED_MODELS.items() if api.startswith("Chat Completion V2")
+                ),
+                "tip_images": "Images only as inline data:image/... URIs; remote image URLs are not fetched.",
+                "tip_models": "GET /v2/models lists the models your key can use.",
+            },
+        )
+
+    # ---- Responses API
+    if re.search(r"\bresponses? api\b|/v2/responses|openai responses", t):
+        return _result(
+            model="gemma4",
+            endpoint="/v2/responses",
+            why=(
+                "Sarvam's Responses API serves the same models as /v2/chat/completions. It is "
+                "stateless: no store, previous_response_id or conversation."
+            ),
+            language_code=detected_lang,
+            snippet_key=("responses", "python"),
+            extras={
+                "tip": (
+                    "Always set max_output_tokens (no default cap). Tools use the flat shape "
+                    "{type:'function', name, description, parameters}."
+                ),
+            },
+        )
 
     # ---- speech in
     if re.search(r"\b(transcrib\w*|stt|speech.{0,5}to.{0,5}text|voice ?memo|voicemail\w*|recording|audio file)\b", t):
@@ -322,18 +463,6 @@ def _recommend(task: str) -> dict[str, Any]:
             language_code=detected_lang,
             snippet_key=("llm", "python"),
         )
-    if re.search(r"\b(embed\w*|vector search|semantic search|rag|retrieval)\b", t):
-        return _result(
-            model="embeddinggemma-2",
-            endpoint="/v2/embeddings",
-            why=(
-                "EmbeddingGemma 2 — 768-dim text embeddings for search and RAG. Provisioned "
-                "Throughput: contact Sarvam support to enable it for your organisation first."
-            ),
-            language_code=detected_lang,
-            snippet_key=("embeddings", "python"),
-            extras={"note": "Prefix inputs with task prompts, e.g. 'task: search result | query: …' and 'title: none | text: …'."},
-        )
     if re.search(r"\b(chat|llm|agent|generate text|reply|conversation|reasoning|reasoning agent)\b", t):
         return _result(
             model="sarvam-105b",
@@ -389,7 +518,14 @@ def _recommend(task: str) -> dict[str, Any]:
             why="Document AI split — divide a bundle of pages into separate child documents.",
             language_code=detected_lang,
             snippet_key=None,
-            extras={"note": "Up to 500 pages per request. Each result segment has a document_ref and its pages. Poll /doc-ai/v1/job/{job_id}/status, then /results."},
+            extras={
+                "note": (
+                    "The model finds the boundaries; there is no `method` (removed 2026-11). Steer it "
+                    "with config.categories, config.instructions and config.constraints. Up to 500 "
+                    "pages per request. Each result segment has a document_ref and its pages. Poll "
+                    "/doc-ai/v1/job/{job_id}/status, then /results."
+                ),
+            },
         )
 
     # ---- vision / OCR / document
@@ -574,6 +710,11 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
         if model not in _VALID_LLM_MODELS:
             issues.append(_err("model", f"'{model}' invalid.",
                                f"Valid: {sorted(_VALID_LLM_MODELS)}"))
+            if model in _V2_ONLY_CHAT_MODELS:
+                issues[-1]["fix"] = (
+                    f"'{model}' is served on /v2/chat/completions, not /v1. "
+                    f"Valid here: {sorted(_VALID_LLM_MODELS)}"
+                )
         t = body.get("temperature")
         if t is not None and not (0.0 <= t <= 2.0):
             issues.append(_err("temperature", "Must be between 0.0 and 2.0."))
@@ -595,11 +736,27 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
                 "Omit max_tokens (default 2048), raise it to 1024+, or send "
                 "reasoning_effort: null to turn reasoning off on /v1.",
             ))
-        n = body.get("n")
-        if isinstance(n, int) and n > 1:
-            issues.append(_err("n", "n must be 1; n > 1 returns 400.", "Drop `n` or set it to 1."))
+        _check_n(body, issues)
+
+    elif endpoint == "/v2/chat/completions":
+        _validate_v2_chat(body, issues)
+
+    elif endpoint == "/v2/responses":
+        _validate_responses(body, issues)
+
+    elif endpoint == "/v2/embeddings":
+        _validate_embeddings(body, issues)
+
+    elif endpoint == "/v2/dictate":
+        _validate_dictate(body, issues)
 
     elif endpoint == "/text-analytics":
+        issues.append(_err(
+            "endpoint",
+            "/text-analytics was retired (404 since 2026-08-13).",
+            "For yes/no, pick-one or scale questions about a text use /v2/systemone (sarvam-prism); "
+            "for free-form answers use an LLM with response_format json_schema.",
+        ))
         if not body.get("text"):
             issues.append(_err("text", "Required."))
         qs = body.get("questions")
@@ -634,3 +791,179 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
                 issues.append(_err(f, f"Required field '{f}' missing."))
 
     return issues
+
+
+# ---- /v2 validators -------------------------------------------------------
+
+_V2_CHAT_MODELS = frozenset(get_args(V2ChatModel))
+_V2_ONLY_CHAT_MODELS = _V2_CHAT_MODELS - _VALID_LLM_MODELS
+_REASONING_EFFORTS = {"none", "low", "medium", "high", "max"}
+_NONE_EFFORT_MODELS = {
+    "deepseekv4.1-flash-1017", "deepseekv4.1-flash-1017-interactive", "deepseekv4-pro", "qwen38-27b",
+}
+_RESPONSES_STATEFUL_FIELDS = (
+    "previous_response_id", "conversation", "max_tool_calls", "prompt",
+)
+_DICTATE_MODES = {"transcribe", "verbatim", "translit", "codemix"}
+_DICTATE_JSON_PARTS = ("style", "vocabulary", "context")
+_EMBEDDING_FORMATS = {"float", "base64"}
+
+
+def _check_n(body: dict[str, Any], issues: list[dict[str, Any]]) -> None:
+    n = body.get("n")
+    if isinstance(n, int) and n > 1:
+        issues.append(_err("n", "n must be 1; n > 1 returns 400.", "Drop `n` or set it to 1."))
+
+
+def _check_v2_model(body: dict[str, Any], issues: list[dict[str, Any]]) -> str | None:
+    model = body.get("model")
+    if not model:
+        issues.append(_err("model", "Required (case-sensitive).", "GET /v2/models lists what your key can use."))
+        return None
+    if model not in _V2_CHAT_MODELS:
+        issues.append(_err("model", f"'{model}' is not a /v2 chat model.",
+                           f"Valid: {sorted(_V2_CHAT_MODELS)}"))
+        return None
+    if model in PROVISIONED_MODELS:
+        issues.append(_warn(
+            "model",
+            f"'{model}' is on Provisioned Throughput and works only once Sarvam enables it for your org "
+            "(otherwise 400 or 404).",
+            "Contact support@sarvam.ai, or pick a serverless model such as gemma4 or glm5.3-flash.",
+        ))
+    return model
+
+
+def _validate_v2_chat(body: dict[str, Any], issues: list[dict[str, Any]]) -> None:
+    if not body.get("messages"):
+        issues.append(_err("messages", "Required."))
+    model = _check_v2_model(body, issues)
+    _check_n(body, issues)
+    t = body.get("temperature")
+    if isinstance(t, (int, float)) and not 0.0 <= t <= 2.0:
+        issues.append(_err("temperature", "Must be between 0.0 and 2.0."))
+    effort = body.get("reasoning_effort")
+    if effort is not None and effort not in _REASONING_EFFORTS:
+        issues.append(_err("reasoning_effort", f"'{effort}' invalid.",
+                           f"One of: {sorted(_REASONING_EFFORTS)}"))
+    if model and effort == "none" and model not in _NONE_EFFORT_MODELS:
+        if model in CANNOT_DISABLE_THINKING:
+            issues.append(_err("reasoning_effort", f"{model} always reasons; 'none' is rejected or ignored.",
+                               "Drop reasoning_effort, or pick deepseekv4.1-flash-1017 / qwen38-27b."))
+        elif model == "sarvam-105b-conversations":
+            issues.append(_warn("reasoning_effort", "sarvam-105b-conversations ignores reasoning_effort."))
+    stop = body.get("stop")
+    if model in STOP_MAX_FOUR and isinstance(stop, list) and len(stop) > 4:
+        issues.append(_err("stop", f"{model} accepts at most 4 stop sequences (400 above)."))
+    if model in NO_LOGPROBS_CHAT and (body.get("logprobs") or body.get("top_logprobs")):
+        issues.append(_err("logprobs", f"{model} does not support logprobs (400).",
+                           "Drop logprobs / top_logprobs."))
+    if model in NO_TOP_K_CHAT and "top_k" in body:
+        issues.append(_err("top_k", f"{model} does not support top_k (400)."))
+    if body.get("top_k") == 0:
+        issues.append(_err("top_k", "top_k must be -1 or >=1 (0 is rejected)."))
+    if body.get("stream_options") and not body.get("stream"):
+        issues.append(_err("stream_options", "stream_options needs stream: true."))
+    if "max_tokens" not in body:
+        issues.append(_warn("max_tokens", "Reasoning tokens count against max_tokens (default 2048).",
+                            "Set max_tokens explicitly, with headroom for reasoning."))
+
+
+def _validate_responses(body: dict[str, Any], issues: list[dict[str, Any]]) -> None:
+    if body.get("input") in (None, "", []):
+        issues.append(_err("input", "Required: a string or a list of input items."))
+    model = _check_v2_model(body, issues)
+    if body.get("store"):
+        issues.append(_err("store", "The Responses API is stateless; store must be false or omitted."))
+    for f in _RESPONSES_STATEFUL_FIELDS:
+        if f in body:
+            issues.append(_err(f, f"`{f}` is not supported (400): the API keeps no server-side state.",
+                               "Send the whole conversation in `input` each time."))
+    if body.get("background"):
+        issues.append(_err("background", "background: true is not supported (400)."))
+    if "max_output_tokens" not in body:
+        issues.append(_warn("max_output_tokens", "No default cap on output length.",
+                            "Always set max_output_tokens."))
+    for i, tool in enumerate(body.get("tools") or []):
+        if isinstance(tool, dict) and "function" in tool and "name" not in tool:
+            issues.append(_err(
+                f"tools[{i}]", "Nested chat-completions tool shape is rejected (400).",
+                "Use the flat shape {type:'function', name, description, parameters}.",
+            ))
+    effort = (body.get("reasoning") or {}).get("effort") if isinstance(body.get("reasoning"), dict) else None
+    allowed = RESPONSES_EFFORTS.get(model or "")
+    if effort and allowed is not None and effort not in allowed:
+        issues.append(_err("reasoning.effort", f"{model} accepts {sorted(allowed)} on /v2/responses."))
+    if "n" in body and model and model not in _VALID_LLM_MODELS:
+        issues.append(_err("n", "Open-weight models return 400 for `n` on /v2/responses, even n=1.",
+                           "Drop `n`."))
+    if "stop" in body and model and model not in _VALID_LLM_MODELS:
+        issues.append(_err("stop", "Open-weight models reject `stop` on /v2/responses."))
+
+
+def _validate_embeddings(body: dict[str, Any], issues: list[dict[str, Any]]) -> None:
+    model = body.get("model")
+    if model != "embeddinggemma-2":
+        issues.append(_err("model", f"'{model}' invalid." if model else "Required.",
+                           "Use 'embeddinggemma-2' (Provisioned Throughput; contact support to enable)."))
+    inp = body.get("input")
+    if inp in (None, "", []):
+        issues.append(_err("input", "Required: a string or a non-empty list of strings (empty list -> 400)."))
+    if "dimensions" in body:
+        issues.append(_err("dimensions", "Not supported: any value returns 400.",
+                           "Drop it; truncate vectors to the first N values and re-normalise yourself."))
+    fmt = body.get("encoding_format")
+    if fmt is not None and fmt not in _EMBEDDING_FORMATS:
+        issues.append(_err("encoding_format", f"'{fmt}' returns 400.", "Use 'float' (default) or 'base64'."))
+    texts = [inp] if isinstance(inp, str) else [x for x in inp or [] if isinstance(x, str)]
+    if texts and not any(x.startswith(("task:", "title:")) for x in texts):
+        issues.append(_warn(
+            "input", "No task prefix found; the API adds none and retrieval quality drops without one.",
+            "Prepend 'task: search result | query: ' to queries and 'title: none | text: ' to documents.",
+        ))
+
+
+def _validate_dictate(body: dict[str, Any], issues: list[dict[str, Any]]) -> None:
+    if "file" not in body:
+        issues.append(_warn("file", "Required (multipart): audio up to 30 s and 10 MB.",
+                            "For longer audio use /v2/dictate/jobs (up to 1 h)."))
+    for f, v in body.items():
+        if v == "":
+            issues.append(_err(f, "Empty-string parts return 400.", "Omit the part instead."))
+    mode = body.get("mode")
+    if mode and mode not in _DICTATE_MODES:
+        issues.append(_err("mode", f"'{mode}' invalid.", f"Valid modes: {sorted(_DICTATE_MODES)}"))
+    lc = body.get("language_code")
+    if lc == "od-IN":
+        issues.append(_err("language_code", "Dictate uses or-IN for Odia, not od-IN."))
+    for f in _DICTATE_JSON_PARTS:
+        v = body.get(f)
+        if isinstance(v, (dict, list)):
+            issues.append(_warn(f, f"`{f}` is sent as a form part holding JSON text.",
+                                f"Send json.dumps({f}) as the part value."))
+        elif isinstance(v, str) and v:
+            try:
+                json.loads(v)
+            except ValueError:
+                issues.append(_err(f, f"`{f}` must be JSON text.", f"Example: {_DICTATE_EXAMPLES[f]}"))
+    style = body.get("style")
+    style_obj = style if isinstance(style, dict) else _try_json(style)
+    if isinstance(style_obj, dict) and ({"prefix", "suffix"} & set(style_obj)):
+        issues.append(_err("style", "style.prefix / style.suffix return 400.",
+                           "Use style.preset (none|light|clean) and style.rules."))
+
+
+_DICTATE_EXAMPLES = {
+    "style": '{"preset": "clean"}',
+    "vocabulary": '[{"word": "Sarvam", "sounds_like": ["sarvum"]}]',
+    "context": '{"text": "Meeting about the Q3 budget"}',
+}
+
+
+def _try_json(value: Any) -> Any:
+    if not isinstance(value, str):
+        return None
+    try:
+        return json.loads(value)
+    except ValueError:
+        return None
