@@ -45,7 +45,7 @@ def register(mcp: FastMCP) -> None:
         paths: list[str] = Field(
             description=(
                 "Absolute paths to files (audio or text) and/or directories. "
-                "Directories are walked recursively."
+                "Directories are walked recursively. Each resolved file is included once."
             ),
         ),
         stt_language: LanguageCode = Field(
@@ -149,22 +149,28 @@ def register(mcp: FastMCP) -> None:
 
 def _gather_files(paths: list[str], max_files: int) -> list[Path]:
     out: list[Path] = []
+    seen: set[Path] = set()
     for raw in paths:
         p = Path(raw).expanduser()
         if p.is_file():
-            if _supported(p):
-                out.append(p)
+            candidates = iter((p,))
         elif p.is_dir():
             # Lazy, sorted-per-directory walk: stops as soon as max_files is
             # reached instead of walking + sorting the whole tree first (#70).
-            for sub in _walk_sorted(p):
-                if _supported(sub):
-                    out.append(sub)
-                if len(out) >= max_files:
-                    break
-        if len(out) >= max_files:
-            break
-    return out[:max_files]
+            candidates = _walk_sorted(p)
+        else:
+            continue
+        for candidate in candidates:
+            if not _supported(candidate):
+                continue
+            resolved = candidate.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            out.append(candidate)
+            if len(out) >= max_files:
+                return out
+    return out
 
 
 def _walk_sorted(root: Path):
