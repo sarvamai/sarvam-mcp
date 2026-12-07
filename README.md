@@ -143,7 +143,7 @@ All defaults below reflect the latest non-deprecated models.
 
 Voice Agents (agents, deployments, campaigns, analytics) are **not** in this server — Sarvam hosts a separate Voice Agents MCP at `https://mcp.sarvam.ai/voice-agents` (OAuth).
 
-**Provisioned Throughput models** (`deepseekv4-pro`, `kimi-k3.1-pro`, `clef`, `embeddinggemma-2`) are not self-serve: contact Sarvam support ([support@sarvam.ai](mailto:support@sarvam.ai), [docs](https://docs.sarvam.ai/api/getting-started/help)) with the model you need and your expected volume. Without access `deepseekv4-pro` returns 400 and the others 404; `sarvam_tools_list_models` shows which your key can use. The MCP turns those errors into this guidance. Exhausted credits surface as a quota error (HTTP 402).
+**Provisioned Throughput models** (`deepseekv4-pro`, `kimi-k3.1-pro`) are not self-serve: contact Sarvam support ([support@sarvam.ai](mailto:support@sarvam.ai), [docs](https://docs.sarvam.ai/api/getting-started/help)) with the model you need and your expected volume. Without access `deepseekv4-pro` returns 400 and `kimi-k3.1-pro` 404s; `sarvam_tools_list_models` shows which your key can use. `clef` and `embeddinggemma-2` became **serverless** on 2026-12-07 — any API key can call them. The MCP turns those errors into this guidance. Exhausted credits surface as a quota error (HTTP 402).
 
 ## Configuration
 

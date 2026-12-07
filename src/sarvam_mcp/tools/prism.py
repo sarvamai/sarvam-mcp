@@ -21,8 +21,8 @@ from sarvam_mcp.tools._common import ready_ctx
 
 PRISM_PATH = "/v2/systemone"
 PRISM_MODEL = "sarvam-prism"
-# `clef` is Provisioned Throughput (enabled per org); it also reads base64 images and
-# takes up to 65,536 tokens per request (sarvam-prism: 32,768 per question).
+# `clef` is serverless (since 2026-12-07, any API key can call it); it also reads base64
+# images and takes up to 65,536 tokens per request (sarvam-prism: 32,768 per question).
 PrismModel = Literal["sarvam-prism", "clef"]
 
 QuestionKind = Literal["noul", "choice", "score"]
@@ -89,8 +89,7 @@ def register(mcp: FastMCP) -> None:
         model: PrismModel = Field(
             default="sarvam-prism",
             description=(
-                "`sarvam-prism` (serverless, default) or `clef` (PROVISIONED THROUGHPUT — enabled per "
-                "organisation; contact Sarvam support at support@sarvam.ai to get access; "
+                "`sarvam-prism` (serverless, default) or `clef` (serverless; any API key can call it; "
                 "reads images, 1-255 options, up to 65,536 tokens/request)."
             ),
         ),

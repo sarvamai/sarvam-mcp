@@ -378,7 +378,7 @@ curl -sS https://api.sarvam.ai/v2/systemone \\
 '''
 
 PY_EMBEDDINGS = '''\
-"""Embeddings with embeddinggemma-2 (Provisioned Throughput: contact Sarvam support first).
+"""Embeddings with embeddinggemma-2 (serverless: any Sarvam API key can call it).
 
 768-dim vectors. Prefix queries and documents with the task prompts shown below.
 """

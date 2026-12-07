@@ -2,8 +2,9 @@
 
 Serverless models (``access: standard``) are open to every key. Provisioned Throughput
 models (``access: provisioned``) are enabled per organisation: ``deepseekv4-pro`` is listed
-for every key but returns 400 without access; ``kimi-k3.1-pro``, ``clef`` and
-``embeddinggemma-2`` are NOT listed (and 404) until Sarvam enables them for your org.
+for every key but returns 400 without access; ``kimi-k3.1-pro`` is NOT listed (and 404s)
+until Sarvam enables it for your org. ``clef`` and ``embeddinggemma-2`` are serverless
+since 2026-12-07, so they are listed for every key like any other serverless model.
 Contact Sarvam support to get access.
 """
 

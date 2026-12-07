@@ -1,7 +1,8 @@
-"""Embeddings — ``POST /v2/embeddings`` (EmbeddingGemma 2, Provisioned Throughput).
+"""Embeddings — ``POST /v2/embeddings`` (EmbeddingGemma 2, serverless).
 
 OpenAI-compatible. One 768-dimension, unit-length float vector per input, in
-input order. Only orgs Sarvam has enabled can call it (others get 404/400).
+input order. Serverless since 2026-12-07: any Sarvam API key can call it, billed
+per input token.
 ``dimensions`` is not supported (400); ``encoding_format`` is ``float`` or
 ``base64`` only. The API does NOT add task prefixes — EmbeddingGemma 2 is
 trained with them, so pass ``task`` to prepend the documented one.
