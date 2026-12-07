@@ -291,9 +291,11 @@ def register(mcp: FastMCP) -> None:
                             audio_b64 = (event.get("data") or {}).get("audio")
                             if audio_b64:
                                 chunks.append(base64.b64decode(audio_b64))
-                        elif event_type == "event":
-                            if (event.get("data") or {}).get("event_type") == "final":
-                                break
+                        elif (
+                            event_type == "event"
+                            and (event.get("data") or {}).get("event_type") == "final"
+                        ):
+                            break
                         elif event_type == "error":
                             data = event.get("data") or {}
                             code = data.get("code")
