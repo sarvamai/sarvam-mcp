@@ -469,7 +469,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "model": "sarvam-prism | clef",
         "content_type": "application/json",
         "request_body": {
-            "model":     "str, required — 'sarvam-prism' (serverless) or 'clef' (Provisioned Throughput; also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
+            "model":     "str, required — 'sarvam-prism' (serverless) or 'clef' (serverless; also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
             "state":     "str | object | array, required — the input; objects/arrays are sent as compact JSON. Never truncated",
             "questions": "object, required (>=1) — your question id -> {type, instructions, criteria}. No other keys",
             "questions.*.type":         "str — noul (yes/no) | choice (pick one) | score (ordered scale), lowercase",
@@ -787,12 +787,12 @@ API_REFERENCE.update({
         "notes": (
             "Body limit 10,485,760 bytes. Errors: 400, 402 (credits), 403 (invalid keys appear as 403), "
             "404 (unknown model / no provisioned access), 413, 429, 502 model_call_failed, 503 model_overloaded. "
-            "PROVISIONED THROUGHPUT models (deepseekv4-pro, kimi-k3.1-pro; also clef and "
-            "embeddinggemma-2 on other endpoints) are enabled per organisation — contact Sarvam support "
+            "PROVISIONED THROUGHPUT models (deepseekv4-pro, kimi-k3.1-pro) are enabled per "
+            "organisation — contact Sarvam support "
             "(support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model and your expected volume. "
             "Without access deepseekv4-pro returns 400 invalid_request_error ('…runs on Provisioned Throughput and is not "
-            "enabled for your organisation') and is still listed by GET /v2/models; the others return 404 not_found_error "
-            "and are NOT listed. "
+            "enabled for your organisation') and is still listed by GET /v2/models; kimi-k3.1-pro returns 404 not_found_error "
+            "and is NOT listed. "
             "Per-model rules: reasoning_effort none only on deepseekv4.1-flash-1017[-interactive]/deepseekv4-pro/qwen38-27b "
             "(glm5.3, glm5.3-flash, kimi-k3.1-pro always think; gemma4 off unless set); logprobs 400 on glm5.3 and "
             "kimi-k3.1-pro; image input (inline data: URIs only) on glm5.3-flash, gemma4, deepseekv4.1-flash-1017*, "
@@ -828,7 +828,7 @@ API_REFERENCE.update({
     },
     "/v2/embeddings": {
         "method": "POST",
-        "model": "embeddinggemma-2 (Provisioned Throughput)",
+        "model": "embeddinggemma-2 (serverless)",
         "content_type": "application/json",
         "request_body": {
             "model":           "str, required — 'embeddinggemma-2'",
@@ -855,8 +855,9 @@ API_REFERENCE.update({
         "response": {"data": "list of {id, created, owned_by, access: standard|provisioned}"},
         "notes": (
             "Also GET /v2/models/{model_id}. deepseekv4-pro is listed for every key (400 without access); "
-            "kimi-k3.1-pro, clef and embeddinggemma-2 appear only once Sarvam has enabled "
-            "Provisioned Throughput for your org (contact support)."
+            "kimi-k3.1-pro appears only once Sarvam has enabled Provisioned Throughput for your org "
+            "(contact support). clef and embeddinggemma-2 are serverless since 2026-12-07 and are "
+            "listed for every key."
         ),
     },
     "/v2/dictate": {
@@ -1020,15 +1021,16 @@ PRICING: dict[str, dict[str, Any]] = {
     "deepseekv4-pro":       _tokens(115, 4, 350, "Provisioned Throughput — enabled per org (contact support)"),
     "kimi-k3.1-pro":        _tokens(200, 20, 950, "Provisioned Throughput — enabled per org (contact support)"),
     "qwen38-27b":           _tokens(18, 5, 230, "serverless (Qwen 3.8 27B)"),
-    "clef":                 _tokens(20, None, None, "Provisioned Throughput decision model (contact support), billed on input only"),
-    "embeddinggemma-2":     _tokens(2, None, None, "Provisioned Throughput (contact support), billed on input only, POST /v2/embeddings"),
+    "clef":                 _tokens(20, None, None, "serverless decision model (serverless since 2026-12-07), billed on input only"),
+    "embeddinggemma-2":     _tokens(2, None, None, "serverless embeddings (serverless since 2026-12-07), billed on input only, POST /v2/embeddings"),
 }
 
 PROVISIONED_THROUGHPUT_NOTE = (
-    "Provisioned Throughput models (deepseekv4-pro, kimi-k3.1-pro, clef, embeddinggemma-2) "
+    "Provisioned Throughput models (deepseekv4-pro, kimi-k3.1-pro) "
     "are NOT self-serve: capacity is set up for your workload and enabled per organisation. Contact "
     "Sarvam support (support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model "
-    "you need and your expected volume. Without access deepseekv4-pro returns 400 and the others 404."
+    "you need and your expected volume. Without access deepseekv4-pro returns 400 and kimi-k3.1-pro 404s. "
+    "clef and embeddinggemma-2 are serverless since 2026-12-07: any API key can call them."
 )
 
 PRICING_DISCLAIMER = (

@@ -327,8 +327,8 @@ def _recommend(task: str) -> dict[str, Any]:
             model="embeddinggemma-2",
             endpoint="/v2/embeddings",
             why=(
-                "EmbeddingGemma 2 — 768-dim text embeddings for search and RAG. Provisioned "
-                "Throughput: contact Sarvam support to enable it for your organisation first."
+                "EmbeddingGemma 2 — 768-dim text embeddings for search and RAG. Serverless: any "
+                "Sarvam API key can call it, billed per input token."
             ),
             language_code=detected_lang,
             snippet_key=("embeddings", "python"),

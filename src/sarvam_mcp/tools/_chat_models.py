@@ -2,7 +2,7 @@
 
 Source: docs.sarvam.ai — Chat Completion overview ("V2 models", "V2 feature support",
 "V2 behaviour notes"), Open-Weight Models ("Provisioned Throughput"), Responses API.
-Reviewed 2026-11-23 against sarvamai/sarvam-fern-config @ c817b5b.
+Reviewed 2026-12-07 against sarvamai/sarvam-fern-config @ 2c43fa56.
 
 Serverless models work with any API key. **Provisioned Throughput** models are enabled
 per organisation: you must contact Sarvam support first.
@@ -44,15 +44,17 @@ SERVERLESS_MODELS = frozenset(
         "deepseekv4.1-flash-1017",
         "deepseekv4.1-flash-1017-interactive",
         "qwen38-27b",
+        "clef",
+        "embeddinggemma-2",
     }
 )
 
 # model id -> the API it is served on. Enabled per organisation; contact support to get access.
+# `clef` and `embeddinggemma-2` are serverless since 2026-12-07 (docs @ 2c43fa56) and no longer
+# belong here; only the two Token Factory chat models still need Provisioned Throughput.
 PROVISIONED_MODELS: dict[str, str] = {
     "deepseekv4-pro": "Chat Completion V2 and Responses",
     "kimi-k3.1-pro": "Chat Completion V2 and Responses",
-    "clef": "Decisions API (POST /v2/systemone)",
-    "embeddinggemma-2": "Embeddings (POST /v2/embeddings)",
 }
 
 # --- capability tables (docs "V2 feature support" + "V2 behaviour notes") --------------------
@@ -137,8 +139,8 @@ def provisioned_access_error(exc: SarvamAPIError, model: str) -> SarvamAPIError 
     clearer error; otherwise None.
 
     Without access ``deepseekv4-pro`` returns ``400`` ("…runs on Provisioned Throughput and is
-    not enabled for your organisation"); every other provisioned model returns ``404
-    not_found_error`` (the same as an unknown model) and is absent from ``GET /v2/models``.
+    not enabled for your organisation"); ``kimi-k3.1-pro`` returns ``404 not_found_error``
+    (the same as an unknown model) and is absent from ``GET /v2/models``.
     """
     if not is_provisioned(model):
         return None
