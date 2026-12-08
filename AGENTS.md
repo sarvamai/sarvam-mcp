@@ -50,6 +50,12 @@ These tools return documentation, code snippets, API reference, and project temp
 
 **Voice Agents (Samvaad) are out of scope.** Building, deploying, testing or analysing Voice Agents — agents, phone numbers, campaigns, evals, boards, call analytics — goes through Sarvam's separate hosted Voice Agents MCP at `https://mcp.sarvam.ai/voice-agents` (OAuth via Sarvam SSO), not this server. `sarvam_tools_voice` is a single-turn file demo, not a Voice Agent.
 
+## Local vs hosted
+
+- **Local (stdio, default):** `uvx sarvam-mcp`. One user; key from env / `~/.sarvam/credentials`; tools read and write the local filesystem.
+- **Hosted (`--transport http`, `https://mcp.sarvam.ai/mcp`):** many users. Each request carries `Authorization: Bearer sk_...`. Inputs are `upload://` refs (from `sarvam_tools_upload_file`) or https URLs; outputs are signed `download_url`s. `sarvam_tools_set_api_key`, `sarvam_tools_upgrade` and `sarvam_tools_text_analytics` are disabled. Code lives in `src/sarvam_mcp/hosted/`.
+- New tools that take a file must go through `resolve_file_input`, `open_input` or `resolve_input_path`, and tools that write a file through the audio sink or `store_output_file` (`tools/_common.py`), never `Path(...).expanduser()` / `write_*` directly. Otherwise they break, or become unsafe, in hosted mode.
+
 ## Authentication
 
 Authentication uses **API keys**.
@@ -73,6 +79,7 @@ src/sarvam_mcp/
 │   └── elicit.py      # Auth gate — errors if no key is set
 ├── http/              # SarvamClient (httpx wrapper, retry, error mapping)
 ├── audio/             # AudioSink strategy (files / resources / both)
+├── hosted/            # Remote mode: HTTP app, per-request auth, file store, SSRF guard
 ├── observability.py   # Latency + cost + request-id tracking
 ├── tools/             # Atomic tools — one Sarvam API call each
 ├── workflows/         # Composite tools — chain multiple atomic calls

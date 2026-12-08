@@ -31,7 +31,22 @@ async def ensure_auth(ctx: Context) -> None:  # noqa: ARG001
     Checks SARVAM_API_KEY env var first, then stored credentials file.
     If nothing is available, raises a ToolError directing the user to
     set their API key.
+
+    In hosted mode the key comes from the HTTP request behind *this* call,
+    every time — never from env vars, the credentials file, or a previous
+    request — so one user's key can never serve another user's call.
     """
+    from sarvam_mcp.hosted.settings import is_hosted
+
+    if is_hosted():
+        from sarvam_mcp.hosted.auth import MISSING_KEY_MESSAGE, current_request_api_key
+
+        key = current_request_api_key()
+        if not key:
+            raise ToolError(MISSING_KEY_MESSAGE)
+        set_auth(StaticKeyProvider(key))
+        return
+
     if _current.get() is not None:
         return
 

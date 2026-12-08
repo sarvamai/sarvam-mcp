@@ -17,9 +17,15 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.hosted.settings import is_hosted
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, ready_ctx
+from sarvam_mcp.tools._common import (
+    LanguageCode,
+    ready_ctx,
+    resolve_input_path,
+    store_output_file,
+)
 from sarvam_mcp.workflows._helpers import translate_text
 
 # Cap protects against runaway translation cost on a misuse.
@@ -73,6 +79,13 @@ def register(mcp: FastMCP) -> None:
             le=2000,
             description="Hard cap on values translated per call.",
         ),
+        concurrency: int = Field(
+            default=4, ge=1, le=16,
+            description=(
+                "Parallel /translate calls when requests_per_minute is not set. 429s are retried "
+                "with backoff; lower this (or set requests_per_minute) on low-limit plans."
+            ),
+        ),
         requests_per_minute: int | None = Field(
             default=None, ge=1, le=4000,
             description=(
@@ -82,18 +95,67 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
-        src = Path(source_path).expanduser()
+        hosted = is_hosted()
+        if hosted and output_path:
+            raise ValueError(
+                "output_path is not supported on the hosted server — the localized file is "
+                "returned as a download_url instead. Omit output_path."
+            )
+        src = await resolve_input_path(source_path)
         if not src.is_file():
             raise FileNotFoundError(f"Source file not found: {src}")
 
-        out_path = (
-            Path(output_path).expanduser()
-            if output_path
-            else _default_output_path(src, target_language_code)
-        )
+        if hosted:
+            # Write next to a private temp name, then hand back a download link.
+            out_name = _default_output_path(Path(src.name), target_language_code).name
+            out_path = src.with_name(f".out-{out_name}")
+        else:
+            out_path = (
+                Path(output_path).expanduser()
+                if output_path
+                else _default_output_path(src, target_language_code)
+            )
 
         pace = _Pacer(requests_per_minute)
         failure: SarvamAPIError | None = None
+        # Pacing implies one call at a time; otherwise run a few in parallel —
+        # sequential calls made a 500-string file take ~6 minutes.
+        workers = 1 if requests_per_minute else concurrency
+
+        async def translate_many(values: list[str]) -> tuple[list[str | None], SarvamAPIError | None]:
+            results: list[str | None] = [None] * len(values)
+            stop: list[SarvamAPIError] = []
+            done = 0
+            queue: asyncio.Queue[int] = asyncio.Queue()
+            for i in range(len(values)):
+                queue.put_nowait(i)
+
+            async def worker() -> None:
+                nonlocal done
+                while not stop:
+                    try:
+                        i = queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        return
+                    await pace.wait()
+                    try:
+                        results[i] = await translate_text(
+                            sc,
+                            values[i],
+                            source_language_code=source_language_code,
+                            target_language_code=target_language_code,
+                            model=model,
+                            metrics=metrics,
+                        )
+                    except SarvamAPIError as exc:
+                        stop.append(exc)  # stop handing out work; keep what's done
+                        return
+                    done += 1
+                    if done % 25 == 0:
+                        await ctx.report_progress(done, len(values))
+
+            await asyncio.gather(*(worker() for _ in range(max(1, min(workers, len(values) or 1)))))
+            return results, (stop[0] if stop else None)
 
         with measure_tool() as metrics:
             if src.suffix.lower() == ".json":
@@ -107,69 +169,38 @@ def register(mcp: FastMCP) -> None:
                     )
 
                 await ctx.info(f"Translating {len(strings)} strings…")
+                results, failure = await translate_many([v for _, v in strings])
                 count = 0
-                for i, (path_parts, value) in enumerate(strings):
-                    await pace.wait()
-                    try:
-                        translated = await translate_text(
-                            sc,
-                            value,
-                            source_language_code=source_language_code,
-                            target_language_code=target_language_code,
-                            model=model,
-                            metrics=metrics,
-                        )
-                    except SarvamAPIError as exc:
-                        failure = exc
-                        break
-                    count = i + 1
+                for (path_parts, _), translated in zip(strings, results, strict=True):
+                    if translated is None:
+                        continue  # left in the source language (partial failure)
+                    count += 1
                     if not path_parts:
                         data = translated  # top-level JSON string (#125)
                     else:
                         _set_path(data, path_parts, translated)
-                    if (i + 1) % 25 == 0:
-                        await ctx.report_progress(i + 1, len(strings))
 
                 out_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
                 total = len(strings)
             else:
                 # Treat as `key=value` lines, preserving comments + blank lines.
                 lines = src.read_text().splitlines()
-                count = 0
-                total = 0
-                out_lines: list[str] = []
-                for raw in lines:
-                    if failure is not None:
-                        out_lines.append(raw)  # keep the rest untranslated
-                        continue
+                # (line index, key, value) for every translatable `key=value` line.
+                todo: list[tuple[int, str, str]] = []
+                for idx, raw in enumerate(lines):
                     if "=" not in raw or raw.lstrip().startswith("#"):
-                        out_lines.append(raw)
                         continue
                     key, _, value = raw.partition("=")
-                    value = value.strip()
-                    if not value:
-                        out_lines.append(raw)
-                        continue
-                    if count >= max_strings:
-                        out_lines.append(raw)
-                        continue
-                    total += 1
-                    await pace.wait()
-                    try:
-                        translated = await translate_text(
-                            sc,
-                            value,
-                            source_language_code=source_language_code,
-                            target_language_code=target_language_code,
-                            model=model,
-                            metrics=metrics,
-                        )
-                    except SarvamAPIError as exc:
-                        failure = exc
-                        out_lines.append(raw)
-                        continue
-                    out_lines.append(f"{key}= {translated}")
-                    count += 1
+                    if value.strip() and len(todo) < max_strings:
+                        todo.append((idx, key, value.strip()))
+                total = len(todo)
+                results, failure = await translate_many([v for _, _, v in todo])
+                out_lines = list(lines)
+                count = 0
+                for (idx, key, _), translated in zip(todo, results, strict=True):
+                    if translated is not None:
+                        out_lines[idx] = f"{key}= {translated}"
+                        count += 1
                 out_path.write_text("\n".join(out_lines) + "\n")
 
         partial: dict[str, Any] = {}
@@ -184,9 +215,18 @@ def register(mcp: FastMCP) -> None:
                     "requests_per_minute set (e.g. 60 on Pay-as-you-go)."
                 ),
             }
+        location: dict[str, Any] = {"output_path": str(out_path)}
+        if hosted:
+            location = await store_output_file(
+                sc,
+                out_path.read_bytes(),
+                filename=out_name,
+                mime_type="application/json" if src.suffix.lower() == ".json" else "text/plain",
+            )
+            out_path.unlink(missing_ok=True)
         return {
-            "source_path": str(src),
-            "output_path": str(out_path),
+            "source_path": source_path if hosted else str(src),
+            **location,
             "strings_translated": count,
             **partial,
             "source_language": source_language_code,

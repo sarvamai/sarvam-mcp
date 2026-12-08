@@ -13,10 +13,17 @@ from urllib.parse import urlencode
 
 import httpx
 from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ToolError
 from pydantic import Field
 
+from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, ready_ctx, resolve_file_input
+from sarvam_mcp.tools._common import (
+    LanguageCode,
+    ready_ctx,
+    resolve_file_input,
+    resolve_input_path,
+)
 
 STT_PATH = "/speech-to-text"
 STT_JOB_BASE = "/speech-to-text/job/v1"
@@ -156,9 +163,17 @@ def register(mcp: FastMCP) -> None:
                         data["timestamp_granularity"] = timestamp_granularity
                     if keyterms and model == "saaras:v4":
                         data["keyterms"] = json.dumps(keyterms)
-                    payload, call = await sc.client.post_multipart(
-                        STT_PATH, data=data, files=files
-                    )
+                    try:
+                        payload, call = await sc.client.post_multipart(
+                            STT_PATH, data=data, files=files
+                        )
+                    except SarvamAPIError as exc:
+                        if is_too_long_for_sync_stt(exc):
+                            raise ToolError(
+                                f"{exc} — call sarvam_tools_stt_batch_submit with the same audio "
+                                "argument instead; it handles long recordings (and diarization)."
+                            ) from exc
+                        raise
                 metrics.merge(call)
 
         return {
@@ -483,7 +498,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
-        path = Path(audio_path).expanduser()
+        path = await resolve_input_path(audio_path)
         if not path.is_file():
             raise FileNotFoundError(f"Audio file not found: {path}")
         pcm, sample_rate = _read_realtime_wav(path)
@@ -540,6 +555,73 @@ def register(mcp: FastMCP) -> None:
             "model": model,
             "observability": metrics.to_response_block(),
         }
+
+
+def is_too_long_for_sync_stt(exc: Exception) -> bool:
+    """The sync /speech-to-text endpoint caps audio at 30 s."""
+    msg = str(exc).lower()
+    return "exceeds the maximum limit of 30 seconds" in msg or "use the batch api" in msg
+
+
+async def run_batch_stt(
+    sc: Any,
+    path: Path,
+    *,
+    language_code: str = "unknown",
+    model: str = "saaras:v4",
+    mode: str = "transcribe",
+    metrics: Any = None,
+) -> tuple[str, str | None]:
+    """Transcribe a long file through the batch job API. Returns (transcript, language).
+
+    Used by the composite workflows (recall / dub / voice) when the sync
+    endpoint rejects audio over 30 s.
+    """
+    job_params: dict[str, Any] = {"model": model, "mode": mode}
+    if language_code not in ("unknown", "auto"):
+        job_params["language_code"] = language_code
+
+    def merge(call: Any) -> None:
+        if metrics is not None and call is not None:
+            metrics.merge(call)
+
+    created, call = await sc.client.post_json(STT_JOB_BASE, json_body={"job_parameters": job_params})
+    merge(call)
+    job_id = created["job_id"]
+    up, call = await sc.client.post_json(STT_JOB_UPLOAD, json_body={"job_id": job_id, "files": [path.name]})
+    merge(call)
+    details = next(iter((up.get("upload_urls") or {}).values()), None)
+    if not details:
+        raise RuntimeError(f"No upload URL returned for batch STT job {job_id}")
+    merge(
+        await sc.client.put_blob(
+            details["file_url"],
+            path.read_bytes(),
+            content_type=_guess_audio_mime(path),
+            extra_headers={str(k): str(v) for k, v in (details.get("file_metadata") or {}).items()},
+        )
+    )
+    _, call = await sc.client.post_json(
+        f"{STT_JOB_BASE}/{job_id}/start", json_body={"job_id": job_id, "job_parameters": job_params}
+    )
+    merge(call)
+    status: dict[str, Any] = {}
+    for _ in range(MAX_POLL_ATTEMPTS * 3):
+        status, call = await sc.client.get_json(f"{STT_JOB_BASE}/{job_id}/status")
+        merge(call)
+        if status.get("job_state") in {"Completed", "PartiallyCompleted", "Failed", "failed", "error"}:
+            break
+        await asyncio.sleep(POLL_INTERVAL_SECONDS)
+    else:
+        raise RuntimeError(f"Batch STT job {job_id} did not finish in time.")
+    if status.get("job_state") not in ("Completed", "PartiallyCompleted"):
+        raise RuntimeError(f"Batch STT job {job_id} ended in state {status.get('job_state')!r}.")
+    result = status.get("result") or {}
+    if not result.get("transcript"):
+        body, call = await _fetch_first_output(sc, job_id, status)
+        merge(call)
+        result = body or {}
+    return result.get("transcript", ""), result.get("language_code")
 
 
 def _check_timestamp_granularity(granularity: str | None, model: str, mode: str) -> None:

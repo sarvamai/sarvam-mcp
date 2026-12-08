@@ -1,0 +1,11 @@
+apiVersion: v2
+name: sarvam-mcp-server
+description: Hosted Sarvam MCP server (Streamable HTTP) at https://mcp.sarvam.ai/mcp
+type: application
+version: 0.1.0
+appVersion: "0.3.2"
+
+dependencies:
+  - name: modules
+    version: "0.6.0"
+    repository: "oci://gitopsdocker.azurecr.io/helm"

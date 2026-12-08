@@ -37,3 +37,7 @@ uv.lock
 web/node_modules/
 web/.next/
 web/out/
+
+# Hosted stress test artifacts
+scripts/hosted_stress/assets/
+scripts/hosted_stress/results/

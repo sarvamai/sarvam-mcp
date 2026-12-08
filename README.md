@@ -65,6 +65,29 @@ api_key = sk_...
 
 The server checks `SARVAM_API_KEY` env var first, then falls back to `~/.sarvam/credentials`.
 
+## Hosted server (no install)
+
+Sarvam also runs this server for you at **`https://mcp.sarvam.ai/mcp`** (Streamable HTTP). Nothing to install: point your client at the URL and send your API key as a Bearer token.
+
+| Client | How to connect |
+|---|---|
+| **Claude Code** | `claude mcp add --transport http sarvam https://mcp.sarvam.ai/mcp --header "Authorization: Bearer sk_..."` |
+| **Cursor** (`~/.cursor/mcp.json`) | `{"mcpServers": {"sarvam": {"url": "https://mcp.sarvam.ai/mcp", "headers": {"Authorization": "Bearer sk_..."}}}}` |
+| **VS Code** (`.vscode/mcp.json`) | `{"servers": {"sarvam": {"type": "http", "url": "https://mcp.sarvam.ai/mcp", "headers": {"Authorization": "Bearer ${input:sarvam-key}"}}}, "inputs": [{"id": "sarvam-key", "type": "promptString", "password": true, "description": "Sarvam API key"}]}` |
+| **claude.ai / Claude Desktop** (custom connector) | URL `https://mcp.sarvam.ai/mcp`, static header `Authorization: Bearer sk_...` |
+| **Any stdio-only client** | `{"command": "npx", "args": ["-y", "mcp-remote", "https://mcp.sarvam.ai/mcp", "--header", "Authorization:${SARVAM_AUTH}"], "env": {"SARVAM_AUTH": "Bearer sk_..."}}` |
+
+`api-subscription-key: sk_...` and `x-api-key: sk_...` headers work too. The key is used only for that request, and the server never stores it.
+
+**What's different from the local server.** The hosted server can't see your disk, so:
+
+- **Inputs.** Every `*_path` argument (`audio_path`, `document_path`, `media_path`, `source_path`, `paths`) takes a public **https URL** or an **`upload://` ref**. To use a local file, the agent calls `sarvam_tools_upload_file`, uploads the bytes to the returned link (`curl -T file.wav '<upload_url>'`), then passes the ref. Small files can also go through `*_base64` parameters.
+- **Outputs.** Generated audio and files (TTS, voice clone, dub, voice, localize, embeddings) come back as a **`download_url`** that expires after about an hour.
+- **Unavailable tools.** `sarvam_tools_set_api_key` (your key goes in the client config instead), `sarvam_tools_upgrade` (the server is always current) and `sarvam_tools_text_analytics` (Sarvam removed that API; use `sarvam_tools_prism_decide`).
+- **Rate limit.** 10 tool calls/s per API key, burst 60. Discovery requests (`initialize`, `tools/list`) aren't counted.
+
+ChatGPT connectors only support OAuth or no auth, so they can't send a key yet. Sign-in with Sarvam SSO (OAuth) is planned.
+
 ## Install
 
 ```bash
@@ -153,6 +176,30 @@ Voice Agents (agents, deployments, campaigns, analytics) are **not** in this ser
 | `SARVAM_API_BASE_URL` | `https://api.sarvam.ai` | Override for testing/staging. |
 | `SARVAM_MCP_BASE_PATH` | `~/Desktop` | Where audio/document files land. |
 | `SARVAM_AUDIO_OUTPUT_MODE` | `files` | `files` \| `resources` \| `both`. |
+
+### Running the HTTP (hosted) server yourself
+
+```bash
+sarvam-mcp --transport http --port 8000 --public-url https://mcp.example.com
+# or: docker build -t sarvam-mcp-server . && docker run -p 8000:8000 -e SARVAM_MCP_SIGNING_SECRET=$(openssl rand -hex 32) sarvam-mcp-server
+```
+
+Endpoints: `POST /mcp` (MCP, stateless Streamable HTTP), `GET /health`, `GET /files/<token>/<name>` (signed downloads), `PUT /uploads/<token>` (signed uploads).
+
+| Env var | Default | Purpose |
+|---|---|---|
+| `SARVAM_MCP_TRANSPORT` | `stdio` | `http` runs the hosted server (same as `--transport http`) |
+| `SARVAM_MCP_PUBLIC_URL` | `http://localhost:<port>` | Public base URL used in upload/download links |
+| `SARVAM_MCP_SIGNING_SECRET` | random per process | HMAC key for links. **Set it, and share it across replicas** |
+| `SARVAM_MCP_STORE_DIR` | `$TMPDIR/sarvam-mcp-store` | Uploads + outputs. Must be a **shared volume** when running several replicas |
+| `SARVAM_MCP_FILE_TTL_SECONDS` | `3600` | Lifetime of links and stored files |
+| `SARVAM_MCP_MAX_UPLOAD_BYTES` | `104857600` | Upload / URL-fetch size cap |
+| `SARVAM_MCP_RATE_LIMIT_RPS` / `_BURST` | `10` / `60` | Tool calls per API key (`0` disables) |
+| `SARVAM_MCP_ALLOWED_ORIGINS` | the public URL's origin | Browser `Origin`s allowed (others get 403) |
+| `SARVAM_MCP_ALLOW_QUERY_API_KEY` | `false` | Accept `?api_key=` for header-less clients (query strings show up in access logs) |
+| `SARVAM_MCP_ALLOW_PRIVATE_URLS` | `false` | Let tools fetch private/loopback URLs. Local testing only |
+
+In HTTP mode the server ignores `SARVAM_API_KEY` and `~/.sarvam/credentials`. Each request must carry its caller's key.
 
 ## Two namespaces
 

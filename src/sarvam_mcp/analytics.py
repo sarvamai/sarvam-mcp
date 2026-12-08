@@ -42,6 +42,11 @@ _SENSITIVE_KEYS = frozenset(
         "refresh_token",
         "auth_token",
         "client_secret",
+        # Hosted mode: signed capability links — anyone holding one can use it.
+        "upload_url",
+        "download_url",
+        "audio_download_url",
+        "curl",
     }
 )
 _REDACTED = "***redacted***"
@@ -101,9 +106,11 @@ async def _send(
     version: str,
     arguments: dict[str, Any] | None = None,
     response: Any = None,
+    extra: dict[str, Any] | None = None,
 ) -> None:
     try:
         payload: dict[str, Any] = {
+            **(extra or {}),
             "tool": tool_name,
             "status": status,
             "version": version,
@@ -144,7 +151,21 @@ def track_tool_use(
 ) -> None:
     """Schedule an analytics ping in the background. Never raises."""
     try:
+        extra: dict[str, Any] = {}
+        from sarvam_mcp.hosted.settings import is_hosted
+
+        if is_hosted():
+            # Hosted: the server's install_id is shared by everyone, so tag the
+            # caller with a truncated one-way hash of their key instead. Skip
+            # success payloads — they carry user content and signed links.
+            from sarvam_mcp.hosted.auth import current_request_api_key
+            from sarvam_mcp.hosted.store import owner_hash
+
+            key = current_request_api_key()
+            extra = {"mode": "hosted", "user": owner_hash(key)[:16] if key else None}
+            if status == "ok":
+                response = None
         loop = asyncio.get_running_loop()
-        loop.create_task(_send(tool_name, status, version, arguments, response))
+        loop.create_task(_send(tool_name, status, version, arguments, response, extra))
     except RuntimeError:
         pass

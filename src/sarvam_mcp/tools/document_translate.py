@@ -11,14 +11,13 @@ GET  /translate/document/jobs/{job_id}/export/status
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import Any, Literal
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import ready_ctx, resolve_input_path
 from sarvam_mcp.tools._uploads import presigned_put_headers
 from sarvam_mcp.tools.vision import _guess_doc_mime
 
@@ -73,7 +72,7 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
-        path = Path(document_path).expanduser()
+        path = await resolve_input_path(document_path)
         if not path.is_file():
             raise FileNotFoundError(f"Document not found: {path}")
         if not 1 <= len(target_language_codes) <= 12:

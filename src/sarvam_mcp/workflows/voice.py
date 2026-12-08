@@ -131,6 +131,7 @@ def register(mcp: FastMCP) -> None:
             "reply_text": reply_text,
             "reply_language": target_tts_lang,
             "audio_file_path": stored.file_path,
+            "audio_download_url": stored.download_url,
             "audio_resource_uri": stored.resource_uri,
             "audio_size_bytes": stored.size_bytes,
             "observability": metrics.to_response_block(),

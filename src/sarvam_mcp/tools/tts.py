@@ -142,11 +142,14 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         speaker = resolve_tts_speaker(model, speaker)
+        notes: list[str] = []
         if output_audio_codec == "opus" and speech_sample_rate not in _OPUS_RATES:
-            raise ValueError(
-                "output_audio_codec='opus' requires speech_sample_rate of 8000, 16000, "
-                f"24000 or 48000 (got {speech_sample_rate})."
+            # opus only encodes at 8/16/24/48 kHz; the 22050 default would 400.
+            adjusted = min(_OPUS_RATES, key=lambda r: abs(r - speech_sample_rate))
+            notes.append(
+                f"opus does not support {speech_sample_rate} Hz; used {adjusted} Hz instead."
             )
+            speech_sample_rate = adjusted  # type: ignore[assignment]
         body: dict[str, Any] = {
             "text": text,
             # Documented request field is `language_code` (docs.sarvam.ai TTS reference).
@@ -189,6 +192,7 @@ def register(mcp: FastMCP) -> None:
 
         return {
             "file_path": stored.file_path,
+            "download_url": stored.download_url,
             "resource_uri": stored.resource_uri,
             "base64_data": stored.base64_data,
             "mime_type": stored.mime_type,
@@ -196,6 +200,7 @@ def register(mcp: FastMCP) -> None:
             "speaker": speaker,
             "model": model,
             "language": target_language_code,
+            **({"notes": notes} if notes else {}),
             "observability": metrics.to_response_block(),
         }
 
@@ -336,6 +341,7 @@ def register(mcp: FastMCP) -> None:
 
         return {
             "file_path": stored.file_path,
+            "download_url": stored.download_url,
             "resource_uri": stored.resource_uri,
             "size_bytes": stored.size_bytes,
             "speaker": speaker,
