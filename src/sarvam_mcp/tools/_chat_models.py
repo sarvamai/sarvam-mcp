@@ -2,7 +2,7 @@
 
 Source: docs.sarvam.ai — Chat Completion overview ("V2 models", "V2 feature support",
 "V2 behaviour notes"), Open-Weight Models ("Provisioned Throughput"), Responses API.
-Reviewed 2026-11-23 against sarvamai/sarvam-fern-config @ c817b5b.
+Reviewed 2026-12-08 against sarvamai/sarvam-fern-config @ 2c43fa56.
 
 Serverless models work with any API key. **Provisioned Throughput** models are enabled
 per organisation: you must contact Sarvam support first.
@@ -44,6 +44,8 @@ SERVERLESS_MODELS = frozenset(
         "deepseekv4.1-flash-1017",
         "deepseekv4.1-flash-1017-interactive",
         "qwen38-27b",
+        "clef",
+        "embeddinggemma-2",
     }
 )
 
@@ -51,8 +53,6 @@ SERVERLESS_MODELS = frozenset(
 PROVISIONED_MODELS: dict[str, str] = {
     "deepseekv4-pro": "Chat Completion V2 and Responses",
     "kimi-k3.1-pro": "Chat Completion V2 and Responses",
-    "clef": "Decisions API (POST /v2/systemone)",
-    "embeddinggemma-2": "Embeddings (POST /v2/embeddings)",
 }
 
 # --- capability tables (docs "V2 feature support" + "V2 behaviour notes") --------------------

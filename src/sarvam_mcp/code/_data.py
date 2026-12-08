@@ -469,7 +469,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "model": "sarvam-prism | clef",
         "content_type": "application/json",
         "request_body": {
-            "model":     "str, required — 'sarvam-prism' (serverless) or 'clef' (Provisioned Throughput; also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
+            "model":     "str, required — 'sarvam-prism' or 'clef' (both serverless; 'clef' also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
             "state":     "str | object | array, required — the input; objects/arrays are sent as compact JSON. Never truncated",
             "questions": "object, required (>=1) — your question id -> {type, instructions, criteria}. No other keys",
             "questions.*.type":         "str — noul (yes/no) | choice (pick one) | score (ordered scale), lowercase",
@@ -787,8 +787,8 @@ API_REFERENCE.update({
         "notes": (
             "Body limit 10,485,760 bytes. Errors: 400, 402 (credits), 403 (invalid keys appear as 403), "
             "404 (unknown model / no provisioned access), 413, 429, 502 model_call_failed, 503 model_overloaded. "
-            "PROVISIONED THROUGHPUT models (deepseekv4-pro, kimi-k3.1-pro; also clef and "
-            "embeddinggemma-2 on other endpoints) are enabled per organisation — contact Sarvam support "
+            "PROVISIONED THROUGHPUT models (deepseekv4-pro, kimi-k3.1-pro) are enabled per "
+            "organisation — contact Sarvam support "
             "(support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model and your expected volume. "
             "Without access deepseekv4-pro returns 400 invalid_request_error ('…runs on Provisioned Throughput and is not "
             "enabled for your organisation') and is still listed by GET /v2/models; the others return 404 not_found_error "
@@ -828,7 +828,7 @@ API_REFERENCE.update({
     },
     "/v2/embeddings": {
         "method": "POST",
-        "model": "embeddinggemma-2 (Provisioned Throughput)",
+        "model": "embeddinggemma-2 (serverless)",
         "content_type": "application/json",
         "request_body": {
             "model":           "str, required — 'embeddinggemma-2'",
@@ -855,8 +855,8 @@ API_REFERENCE.update({
         "response": {"data": "list of {id, created, owned_by, access: standard|provisioned}"},
         "notes": (
             "Also GET /v2/models/{model_id}. deepseekv4-pro is listed for every key (400 without access); "
-            "kimi-k3.1-pro, clef and embeddinggemma-2 appear only once Sarvam has enabled "
-            "Provisioned Throughput for your org (contact support)."
+            "kimi-k3.1-pro appears only once Sarvam has enabled Provisioned Throughput for your "
+            "org (contact support). clef and embeddinggemma-2 are serverless and listed for every key."
         ),
     },
     "/v2/dictate": {
@@ -915,19 +915,19 @@ API_REFERENCE.update({
             "language_code":        "as/bn/en/gu/hi/kn/ml/mr/od/pa/ta/te -IN; optional (auto-detected from text)",
             "pace":                 "0.5-2.0; mutually exclusive with max_audio_duration",
             "output_audio_codec":   "wav (default) | mp3 | flac | opus | aac | linear16 | mulaw | alaw",
-            "speech_sample_rate":   "8000..48000, default 24000; opus needs 8000/16000/24000/48000",
+            "speech_sample_rate":   "8000..48000, default 22050 (24000 when output_audio_codec is opus); opus needs 8000/16000/24000/48000",
             "enable_qc / enable_vad / remove_background_noise / enable_text_normalization": "bools (vad default true; noise removal only with ref_audio, API default false here)",
             "min_audio_duration / max_audio_duration": "seconds; max >= min",
         },
         "response": {"audio_b64": "base64 audio", "audio_duration": "seconds", "request_id": "str"},
-        "notes": "Also /voices/clone/stream (HTTP) and a WebSocket variant. language_code became optional 2026-10-26. 1000-char text limit (400 above).",
+        "notes": "Also /voices/clone/stream (HTTP) and a WebSocket variant — both default to output_audio_codec=wav (changed from mp3 on 2026-12-07), so decode RIFF/PCM unless you pass mp3 explicitly. Omitted speech_sample_rate is 22050 Hz on all three. language_code became optional 2026-10-26. 1000-char text limit (400 above).",
     },
     "/voices/watermark/detect": {
         "method": "POST",
         "content_type": "multipart/form-data",
         "request_body": {"file": "WAV/MP3/FLAC/OGG/M4A/WebM, <=10 MB, first 120 s analysed"},
-        "response": {"data": "{verdict: watermarked|not_detected|inconclusive, z_score, n_pairs_scored, analysed_seconds, algorithm_version, inconclusive, probability, p_value}"},
-        "notes": "5 requests/minute; free. Clips under ~5 s are usually inconclusive; z_score above ~3.5 is typically watermarked.",
+        "response": {"data": "{verdict: watermarked|not_detected|inconclusive, analysed_seconds}"},
+        "notes": "5 requests/minute; free. The response was trimmed to verdict + analysed_seconds on 2026-12-07 — the old z_score, p_value, probability, n_pairs_scored, algorithm_version and inconclusive fields are gone; key off verdict alone. Clips under ~5 s are usually inconclusive.",
     },
 })
 
@@ -1020,20 +1020,21 @@ PRICING: dict[str, dict[str, Any]] = {
     "deepseekv4-pro":       _tokens(115, 4, 350, "Provisioned Throughput — enabled per org (contact support)"),
     "kimi-k3.1-pro":        _tokens(200, 20, 950, "Provisioned Throughput — enabled per org (contact support)"),
     "qwen38-27b":           _tokens(18, 5, 230, "serverless (Qwen 3.8 27B)"),
-    "clef":                 _tokens(20, None, None, "Provisioned Throughput decision model (contact support), billed on input only"),
-    "embeddinggemma-2":     _tokens(2, None, None, "Provisioned Throughput (contact support), billed on input only, POST /v2/embeddings"),
+    "clef":                 _tokens(20, None, None, "serverless decision model (POST /v2/systemone), billed on input only"),
+    "embeddinggemma-2":     _tokens(2, None, None, "serverless, billed on input only, POST /v2/embeddings"),
 }
 
 PROVISIONED_THROUGHPUT_NOTE = (
-    "Provisioned Throughput models (deepseekv4-pro, kimi-k3.1-pro, clef, embeddinggemma-2) "
-    "are NOT self-serve: capacity is set up for your workload and enabled per organisation. Contact "
-    "Sarvam support (support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model "
-    "you need and your expected volume. Without access deepseekv4-pro returns 400 and the others 404."
+    "Provisioned Throughput models (deepseekv4-pro, kimi-k3.1-pro) are NOT self-serve: capacity "
+    "is set up for your workload and enabled per organisation. Contact Sarvam support "
+    "(support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model you need and "
+    "your expected volume. Without access deepseekv4-pro returns 400 and kimi-k3.1-pro 404s. "
+    "clef and embeddinggemma-2 are serverless as of 2026-12-07 — no access request needed."
 )
 
 PRICING_DISCLAIMER = (
     "Prices are in INR, exclude GST, and mirror docs.sarvam.ai/api/getting-started/pricing "
-    "as of 2026-12-02. Introductory pricing on sarvam-105b, sarvam-105b-conversations and "
+    "as of 2026-12-08. Introductory pricing on sarvam-105b, sarvam-105b-conversations and "
     "deepseekv4.1-flash-1017 runs through the end of 2026. Credits never expire; new verified "
     "users receive INR 100 of free credits. Exhausted credits return HTTP 402 "
     "(insufficient_quota_error), which is separate from 429. Confirm live rates at "
