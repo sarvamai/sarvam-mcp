@@ -1,0 +1,13 @@
+.git
+.venv
+web
+helmchart
+deploy
+tests
+scripts
+test-outputs
+**/__pycache__
+.env
+.env.*
+*.wav
+*.mp3

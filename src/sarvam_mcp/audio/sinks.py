@@ -20,6 +20,8 @@ class StoredAudio:
     base64_data: str | None
     mime_type: str
     size_bytes: int
+    # Hosted mode: short-lived https link to fetch the bytes.
+    download_url: str | None = None
 
 
 class AudioSink(Protocol):
@@ -87,6 +89,33 @@ class BothSink:
             base64_data=resource_result.base64_data,
             mime_type=mime_type,
             size_bytes=len(data),
+        )
+
+
+class HostedSink:
+    """Hosted mode: keep the bytes in the shared file store and return a
+    short-lived signed download link. Never writes to a user-chosen path and
+    never inlines megabytes of base64 into the model's context.
+    """
+
+    async def store(self, data: bytes, *, filename: str, mime_type: str) -> StoredAudio:
+        from sarvam_mcp.hosted.auth import current_request_api_key
+        from sarvam_mcp.hosted.store import get_store, owner_hash
+
+        store = get_store()
+        f = store.put_output(
+            data,
+            filename=filename,
+            mime_type=mime_type,
+            owner=owner_hash(current_request_api_key() or ""),
+        )
+        return StoredAudio(
+            file_path=None,
+            resource_uri=None,
+            base64_data=None,
+            mime_type=mime_type,
+            size_bytes=len(data),
+            download_url=store.download_url(f),
         )
 
 

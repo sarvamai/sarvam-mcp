@@ -29,6 +29,57 @@ ChatRole = Literal["system", "user", "assistant"]
 ReasoningEffort = Literal["none", "low", "medium", "high", "max"]
 
 
+def assemble_chat_stream(raw: bytes | str) -> dict[str, Any]:
+    """Fold an OpenAI-style chat-completions SSE stream into one non-stream response."""
+    import json as _json
+
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes | bytearray) else str(raw)
+    content: list[str] = []
+    reasoning: list[str] = []
+    tool_calls: dict[int, dict[str, Any]] = {}
+    out: dict[str, Any] = {"choices": [{}]}
+    finish_reason = None
+    role = "assistant"
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            chunk = _json.loads(data)
+        except ValueError:
+            continue
+        out["model"] = chunk.get("model", out.get("model"))
+        if chunk.get("usage"):
+            out["usage"] = chunk["usage"]
+        for ch in chunk.get("choices") or []:
+            delta = ch.get("delta") or {}
+            role = delta.get("role") or role
+            if delta.get("content"):
+                content.append(delta["content"])
+            if delta.get("reasoning_content"):
+                reasoning.append(delta["reasoning_content"])
+            for tc in delta.get("tool_calls") or []:
+                slot = tool_calls.setdefault(
+                    tc.get("index", 0),
+                    {"id": None, "type": "function", "function": {"name": "", "arguments": ""}},
+                )
+                slot["id"] = tc.get("id") or slot["id"]
+                fn = tc.get("function") or {}
+                slot["function"]["name"] += fn.get("name") or ""
+                slot["function"]["arguments"] += fn.get("arguments") or ""
+            finish_reason = ch.get("finish_reason") or finish_reason
+    message: dict[str, Any] = {"role": role, "content": "".join(content)}
+    if reasoning:
+        message["reasoning_content"] = "".join(reasoning)
+    if tool_calls:
+        message["tool_calls"] = [tool_calls[i] for i in sorted(tool_calls)]
+    out["choices"] = [{"message": message, "finish_reason": finish_reason}]
+    return out
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_llm_complete",
@@ -224,6 +275,9 @@ def register(mcp: FastMCP) -> None:
                 raise
             metrics.merge(call)
 
+        if not isinstance(payload, dict):
+            # stream=True: the API answers with an SSE stream (text/event-stream).
+            payload = assemble_chat_stream(payload)
         choice = (payload.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         finish_reason = choice.get("finish_reason")

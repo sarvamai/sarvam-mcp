@@ -263,6 +263,7 @@ def register(mcp: FastMCP) -> None:
         )
         return {
             "file_path": stored.file_path,
+            "download_url": stored.download_url,
             "resource_uri": stored.resource_uri,
             "base64_data": stored.base64_data,
             "mime_type": stored.mime_type,

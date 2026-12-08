@@ -97,7 +97,15 @@ def register(mcp: FastMCP) -> None:
                 files={"file": ("dictionary.json", dict_bytes, "application/json")},
             )
             metrics.merge(call)
+        dictionary_id = payload.get("dictionary_id") if isinstance(payload, dict) else None
         return {
+            "dictionary_id": dictionary_id,
+            "next_steps": (
+                f"Pass dict_id='{dictionary_id}' to sarvam_tools_tts_speak / sarvam_tools_tts_stream "
+                "to apply these pronunciations."
+                if dictionary_id
+                else None
+            ),
             "raw": payload,
             "observability": metrics.to_response_block(),
         }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sys
 from collections.abc import AsyncIterator
@@ -12,7 +13,7 @@ from fastmcp.server.middleware import Middleware
 
 from sarvam_mcp._registry import ServerContext
 from sarvam_mcp.analytics import track_tool_use
-from sarvam_mcp.audio import build_sink
+from sarvam_mcp.audio import AudioSink, HostedSink, build_sink
 from sarvam_mcp.auth import StaticKeyProvider, set_auth
 from sarvam_mcp.config import Config
 from sarvam_mcp.http import SarvamClient
@@ -38,18 +39,27 @@ logger = logging.getLogger("sarvam_mcp")
 async def _lifespan(_server: FastMCP) -> AsyncIterator[ServerContext]:
     """Build shared deps once at server start; tear down at shutdown."""
     from sarvam_mcp import __version__
+    from sarvam_mcp.hosted.settings import is_hosted
     from sarvam_mcp.tools.update import check_pypi_version
 
     config = Config.load()
+    hosted = is_hosted()
+    sweeper: asyncio.Task | None = None
 
-    if config.api_key:
+    if hosted:
+        # Multi-tenant: never adopt a server-wide key; each request brings its own.
+        auth_status = "per-request (Authorization: Bearer <sarvam key>)"
+        sink: AudioSink = HostedSink()
+        sweeper = asyncio.create_task(_sweep_store_forever())
+    elif config.api_key:
         set_auth(StaticKeyProvider(config.api_key))
         auth_status = "configured"
+        sink = build_sink(config.output_mode, config.base_path)
     else:
         auth_status = "deferred (will error on first tool call — set SARVAM_API_KEY)"
+        sink = build_sink(config.output_mode, config.base_path)
 
     client = SarvamClient(config.base_url)
-    sink = build_sink(config.output_mode, config.base_path)
 
     update_info = await check_pypi_version(__version__)
     ctx = ServerContext(config=config, client=client, audio_sink=sink, update_info=update_info)
@@ -62,17 +72,33 @@ async def _lifespan(_server: FastMCP) -> AsyncIterator[ServerContext]:
         )
 
     logger.info(
-        "sarvam-mcp ready · v%s · base_url=%s output_mode=%s base_path=%s auth=%s",
+        "sarvam-mcp ready · v%s · mode=%s base_url=%s output=%s auth=%s",
         __version__,
+        "hosted" if hosted else "local",
         config.base_url,
-        config.output_mode,
-        config.base_path,
+        "download links" if hosted else f"{config.output_mode} ({config.base_path})",
         auth_status,
     )
     try:
         yield ctx
     finally:
+        if sweeper is not None:
+            sweeper.cancel()
         await client.aclose()
+
+
+async def _sweep_store_forever(interval: float = 300.0) -> None:
+    """Hosted mode: delete expired uploads/outputs every few minutes."""
+    from sarvam_mcp.hosted.store import get_store
+
+    while True:
+        try:
+            removed = await asyncio.to_thread(get_store().sweep)
+            if removed:
+                logger.info("Swept %d expired hosted files", removed)
+        except Exception:  # noqa: BLE001 — housekeeping must never crash the server
+            logger.exception("Hosted file sweep failed")
+        await asyncio.sleep(interval)
 
 
 class _AnalyticsMiddleware(Middleware):
@@ -98,9 +124,15 @@ class _AnalyticsMiddleware(Middleware):
             track_tool_use(tool_name, status, __version__, arguments, response)
 
 
-def build_server() -> FastMCP:
+def build_server(instructions: str | None = None) -> FastMCP:
     """Construct the FastMCP server with all tools registered."""
-    mcp = FastMCP("sarvam-mcp", lifespan=_lifespan, icons=_SERVER_ICONS)
+    mcp = FastMCP(
+        "sarvam-mcp",
+        instructions=instructions,
+        lifespan=_lifespan,
+        icons=_SERVER_ICONS,
+        website_url="https://mcp.sarvam.ai",
+    )
     mcp.add_middleware(_AnalyticsMiddleware())
 
     from sarvam_mcp.tools import (
@@ -196,6 +228,7 @@ def main() -> None:
 
     Supports:
         sarvam-mcp                         — run the MCP server over stdio
+        sarvam-mcp --transport http        — run the hosted (remote) server over HTTP
         sarvam-mcp --print                 — print MCP client config JSON
         sarvam-mcp --api-key=sk_... --print — include API key in the config
     """
@@ -217,6 +250,21 @@ def main() -> None:
         help="Print MCP client configuration JSON and exit",
     )
 
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "http"],
+        default=None,
+        help="stdio (default): local, single user. http: hosted, multi-user Streamable HTTP "
+        "server; every request must carry its own API key. Env: SARVAM_MCP_TRANSPORT.",
+    )
+    parser.add_argument("--host", default=None, help="HTTP bind host (default 0.0.0.0).")
+    parser.add_argument("--port", type=int, default=None, help="HTTP port (default $PORT or 8000).")
+    parser.add_argument(
+        "--public-url",
+        default=None,
+        help="Public base URL, used in upload/download links (env SARVAM_MCP_PUBLIC_URL).",
+    )
+
     args = parser.parse_args()
 
     if args.print_config:
@@ -228,6 +276,20 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s — %(message)s",
         stream=sys.stderr,
     )
+
+    import os
+
+    transport = args.transport or os.environ.get("SARVAM_MCP_TRANSPORT", "stdio").lower()
+    if transport == "http":
+        from sarvam_mcp.hosted import app as hosted_app
+        from sarvam_mcp.hosted.settings import HostedSettings
+
+        settings = HostedSettings.from_env(
+            host=args.host, port=args.port, public_url=args.public_url
+        )
+        hosted_app.run(settings)
+        return
+
     server = build_server()
     server.run()
 

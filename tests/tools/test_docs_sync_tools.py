@@ -403,17 +403,23 @@ async def test_tts_default_body_unchanged(make_server, httpx_mock):
     assert "output_audio_codec" not in body and "temperature" not in body
 
 
-async def test_tts_opus_at_22050_rejected(make_server, httpx_mock):
-    with pytest.raises(ToolError, match="opus"):
-        await call_tool(
-            make_server(tts),
-            "sarvam_tools_tts_speak",
-            text="hi",
-            target_language_code="hi-IN",
-            output_audio_codec="opus",
-            speech_sample_rate=22050,
-        )
-    assert httpx_mock.get_requests() == []
+async def test_tts_opus_at_22050_adjusts_rate(make_server, httpx_mock):
+    """opus can't encode 22050 Hz (the default): use the nearest valid rate, say so."""
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/text-to-speech",
+        json={"audios": [base64.b64encode(b"x").decode()], "request_id": "r"},
+    )
+    out = await call_tool(
+        make_server(tts),
+        "sarvam_tools_tts_speak",
+        text="hi",
+        target_language_code="hi-IN",
+        output_audio_codec="opus",
+        speech_sample_rate=22050,
+    )
+    body = json.loads(httpx_mock.get_requests()[0].content)
+    assert body["speech_sample_rate"] == 24000
+    assert "24000" in out["notes"][0]
 
 
 async def test_transliterate_numerals_language_is_english_or_native(make_server, httpx_mock):

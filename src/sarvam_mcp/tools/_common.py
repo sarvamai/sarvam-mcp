@@ -45,6 +45,15 @@ async def resolve_file_input(
             f"Got {provided}."
         )
 
+    from sarvam_mcp.hosted.settings import is_hosted
+
+    if is_hosted() and file_base64 is None:
+        # Hosted: a "path" is an upload:// ref or URL, and URLs are fetched
+        # with SSRF protection. Never read the server's own filesystem.
+        async with open_input(file_path or file_url or "", filename=filename) as path:  # type: ignore[arg-type]
+            yield path
+        return
+
     if file_path is not None:
         path = Path(file_path).expanduser()
         if not path.is_file():
@@ -95,6 +104,79 @@ async def resolve_file_input(
         yield tmp_path
     finally:
         tmp_path.unlink(missing_ok=True)
+
+@asynccontextmanager
+async def open_input(raw: str, *, filename: str | None = None) -> AsyncIterator[Path]:
+    """Resolve a ``*_path`` tool argument to a readable ``Path``.
+
+    Local (stdio) mode: the user's own filesystem path, ``~`` expanded.
+    Hosted mode: an ``upload://`` ref or an http(s) URL, downloaded safely;
+    plain paths are rejected with instructions (the server can't see them).
+    Callers still check ``path.is_file()`` for a friendly not-found error.
+    """
+    from sarvam_mcp.hosted.settings import is_hosted
+
+    if not is_hosted():
+        yield Path(raw).expanduser()
+        return
+
+    from sarvam_mcp.hosted.auth import current_request_api_key
+    from sarvam_mcp.hosted.inputs import open_hosted_input
+
+    async with open_hosted_input(
+        raw, api_key=current_request_api_key() or "", filename=filename
+    ) as path:
+        yield path
+
+
+async def resolve_input_path(raw: str, *, filename: str | None = None) -> Path:
+    """Non-context-manager twin of :func:`open_input` for long tool bodies.
+
+    Local mode: ``Path(raw).expanduser()``. Hosted mode: an upload ref's
+    stored file, or a URL downloaded into the TTL-swept store.
+    """
+    from sarvam_mcp.hosted.settings import is_hosted
+
+    if not is_hosted():
+        return Path(raw).expanduser()
+
+    from sarvam_mcp.hosted.auth import current_request_api_key
+    from sarvam_mcp.hosted.inputs import materialize_hosted_input
+
+    return await materialize_hosted_input(
+        raw, api_key=current_request_api_key() or "", filename=filename
+    )
+
+
+async def store_output_file(
+    sc: ServerContext, data: bytes, *, filename: str, mime_type: str
+) -> dict[str, str]:
+    """Persist a generated non-audio file (JSON, text…) and say where it went.
+
+    Local mode writes under the configured base path and returns
+    ``{"file_path": ...}``; hosted mode returns ``{"download_url": ...}``.
+    """
+    from sarvam_mcp.hosted.settings import is_hosted
+
+    if is_hosted():
+        from sarvam_mcp.hosted.auth import current_request_api_key
+        from sarvam_mcp.hosted.store import get_store, owner_hash
+
+        store = get_store()
+        f = store.put_output(
+            data,
+            filename=filename,
+            mime_type=mime_type,
+            owner=owner_hash(current_request_api_key() or ""),
+        )
+        return {"download_url": store.download_url(f)}
+
+    out_dir = Path(sc.config.base_path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / filename
+    out_path.write_bytes(data)
+    return {"file_path": str(out_path)}
+
 
 # ---- Language codes -------------------------------------------------------
 #

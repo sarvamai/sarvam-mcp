@@ -48,7 +48,17 @@ async def stt_transcribe(
         }
         if model in ("saaras:v4", "saaras:v3"):
             data["mode"] = mode
-        body, call = await sc.client.post_multipart("/speech-to-text", data=data, files=files)
+        try:
+            body, call = await sc.client.post_multipart("/speech-to-text", data=data, files=files)
+        except Exception as exc:
+            from sarvam_mcp.tools.stt import is_too_long_for_sync_stt, run_batch_stt
+
+            if not is_too_long_for_sync_stt(exc):
+                raise
+            # Long recording (> 30 s): same result via the batch job API.
+            return await run_batch_stt(
+                sc, audio_path, language_code=language_code, model=model, mode=mode, metrics=metrics
+            )
     if metrics is not None:
         metrics.merge(call)
     return body.get("transcript", ""), body.get("language_code")

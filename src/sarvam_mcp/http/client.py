@@ -261,7 +261,14 @@ class SarvamClient:
         if response.is_success:
             content_type = response.headers.get("content-type", "")
             if "application/json" in content_type:
-                return response.json(), metrics
+                # Some endpoints (e.g. DELETE /voices/delete/…) answer 200 with an
+                # empty or non-JSON body despite the JSON content-type.
+                if not response.content.strip():
+                    return None, metrics
+                try:
+                    return response.json(), metrics
+                except ValueError:
+                    return response.text, metrics
             # Binary (audio, etc.) — caller decides how to handle.
             return response.content, metrics
 

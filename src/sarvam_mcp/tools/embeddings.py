@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import uuid
-from pathlib import Path
 from typing import Any, Literal
 
 from fastmcp import Context, FastMCP
@@ -20,7 +19,7 @@ from pydantic import Field
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._chat_models import provisioned_access_error
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import ready_ctx, store_output_file
 
 EMBEDDINGS_PATH = "/v2/embeddings"
 EMBEDDING_MODEL = "embeddinggemma-2"
@@ -130,10 +129,13 @@ def register(mcp: FastMCP) -> None:
             result["embeddings"] = vectors
             return result
 
-        out_dir = Path(sc.config.base_path)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / f"sarvam-embeddings-{uuid.uuid4().hex[:8]}.json"
-        out_path.write_text(json.dumps({"model": result["model"], "embeddings": vectors}))
-        result["file_path"] = str(out_path)
+        result.update(
+            await store_output_file(
+                sc,
+                json.dumps({"model": result["model"], "embeddings": vectors}).encode(),
+                filename=f"sarvam-embeddings-{uuid.uuid4().hex[:8]}.json",
+                mime_type="application/json",
+            )
+        )
         result["preview"] = [v[:5] if isinstance(v, list) else str(v)[:24] for v in vectors[:3]]
         return result

@@ -8,14 +8,16 @@ vector store; the v1 contract is intentionally tiny and stateless.
 
 from __future__ import annotations
 
+from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.hosted.settings import is_hosted
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, SarvamLLM, ready_ctx
+from sarvam_mcp.tools._common import LanguageCode, SarvamLLM, open_input, ready_ctx
 from sarvam_mcp.workflows._helpers import llm_complete, stt_transcribe
 
 AUDIO_EXTS = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"}
@@ -45,7 +47,8 @@ def register(mcp: FastMCP) -> None:
         paths: list[str] = Field(
             description=(
                 "Absolute paths to files (audio or text) and/or directories. "
-                "Directories are walked recursively."
+                "Directories are walked recursively. On the hosted server: upload:// refs "
+                "or https URLs to individual files (no directories)."
             ),
         ),
         stt_language: LanguageCode = Field(
@@ -63,7 +66,32 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
-        files = _gather_files(paths, max_files)
+        labels: dict[Path, str] = {}
+        async with AsyncExitStack() as stack:
+            if is_hosted():
+                files = []
+                for raw in paths[:max_files]:
+                    p = await stack.enter_async_context(open_input(raw))
+                    # Report the caller's ref/URL, never the server's internal path.
+                    labels[p] = raw
+                    if _supported(p):
+                        files.append(p)
+                if not files and labels:
+                    return {
+                        "answer": (
+                            "None of the given files are a supported type. Supported: audio "
+                            f"({', '.join(sorted(AUDIO_EXTS))}) and text "
+                            f"({', '.join(sorted(TEXT_EXTS))}). For PDFs or images, run "
+                            "sarvam_tools_vision_parse first and ask about its output."
+                        ),
+                        "sources": [{"path": v, "skipped": "unsupported type"} for v in labels.values()],
+                        "observability": {},
+                    }
+            else:
+                files = _gather_files(paths, max_files)
+            return await _answer(ctx, sc, question, files, stt_language, llm_model, labels)
+
+    async def _answer(ctx, sc, question, files, stt_language, llm_model, labels) -> dict[str, Any]:  # noqa: ANN001
         if not files:
             return {
                 "answer": "No supported files found at the given paths.",
@@ -77,7 +105,9 @@ def register(mcp: FastMCP) -> None:
             running = 0
             for file_path in files:
                 if running >= MAX_CHARS:
-                    sources.append({"path": str(file_path), "skipped": "max chars reached"})
+                    sources.append(
+                        {"path": labels.get(file_path, str(file_path)), "skipped": "max chars reached"}
+                    )
                     continue
                 if file_path.suffix.lower() in AUDIO_EXTS:
                     await ctx.info(f"Transcribing {file_path.name}…")
@@ -87,7 +117,7 @@ def register(mcp: FastMCP) -> None:
                     text = transcript or ""
                     sources.append(
                         {
-                            "path": str(file_path),
+                            "path": labels.get(file_path, str(file_path)),
                             "kind": "audio",
                             "language_code": detected,
                             "chars": len(text),
@@ -97,10 +127,10 @@ def register(mcp: FastMCP) -> None:
                     try:
                         text = file_path.read_text(errors="ignore")
                     except Exception as exc:  # noqa: BLE001
-                        sources.append({"path": str(file_path), "error": repr(exc)})
+                        sources.append({"path": labels.get(file_path, str(file_path)), "error": repr(exc)})
                         continue
                     sources.append(
-                        {"path": str(file_path), "kind": "text", "chars": len(text)}
+                        {"path": labels.get(file_path, str(file_path)), "kind": "text", "chars": len(text)}
                     )
 
                 if not text.strip():
@@ -110,9 +140,7 @@ def register(mcp: FastMCP) -> None:
                 chunks.append(f"--- FILE: {file_path.name} ---\n{snippet}\n")
                 running += len(snippet)
 
-            await ctx.info(
-                f"Querying the LLM with {running} chars from {len(chunks)} sources…"
-            )
+            await ctx.info(f"Querying the LLM with {running} chars from {len(chunks)} sources…")
             corpus = "\n".join(chunks) if chunks else "(no content available)"
             answer = await llm_complete(
                 sc,
@@ -127,9 +155,7 @@ def register(mcp: FastMCP) -> None:
                     },
                     {
                         "role": "user",
-                        "content": (
-                            f"FILES:\n{corpus}\n\nQUESTION:\n{question}"
-                        ),
+                        "content": (f"FILES:\n{corpus}\n\nQUESTION:\n{question}"),
                     },
                 ],
                 model=llm_model,

@@ -48,5 +48,19 @@
         }
       ]
     }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.sarvam.ai/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer <your Sarvam API key from indus.sarvam.ai/key-management>",
+          "is_required": true,
+          "is_secret": true
+        }
+      ]
+    }
   ]
 }

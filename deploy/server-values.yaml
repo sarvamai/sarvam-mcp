@@ -1,0 +1,136 @@
+# Production deployment for the hosted Sarvam MCP server (Python, Streamable HTTP).
+#
+#   Endpoint:  https://mcp.sarvam.ai/mcp
+#   Same host as the website (sarvam-mcp-website serves "/"); this release only
+#   claims /mcp, /files and /uploads. Kong routes the longest matching prefix.
+#
+# To deploy a new image: bump `tag` here and push to the gitops repo
+# (sarvam-azure-common-gitops/deploy-configs/<env>/config.yaml).
+#
+# Required secret `sarvam-mcp-server-secrets` (same namespace):
+#   signing-secret  — random 32+ bytes, e.g. `openssl rand -hex 32`. Shared by all
+#                     replicas so upload/download links minted on one pod work on all.
+# No Sarvam API key is configured here: every request brings the caller's own key.
+
+commonEnv: []
+
+sarvam-mcp-server:
+  name: "sarvam-mcp-server"
+  namespace: "sarvam-mcp"
+
+  serviceAccount:
+    enabled: true
+    name: "sarvam-mcp-server"
+
+  apply_default_liveness_probe: true
+  liveliness_probe_port: 8000
+  liveness_probe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 15
+    periodSeconds: 30
+    timeoutSeconds: 5
+  readiness_probe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+  # Shared store for uploads + generated audio (TTL-swept, ~1 h). ReadWriteMany
+  # so every replica sees every file; any replica can serve any request.
+  pvc:
+    name: "sarvam-mcp-server-store"
+    storage_class_name: "azurefile-csi"
+    access_modes: "ReadWriteMany"
+    storage: "50Gi"
+  pvc_volume_def:
+    - name: store
+      claim_name: "sarvam-mcp-server-store"
+
+  containers:
+    - name: "sarvam-mcp-server"
+      image: "gitopsdocker.azurecr.io/sarvam-mcp-server"
+      tag: "latest"
+      imagePullPolicy: Always
+      ports:
+        http:
+          container_port: 8000
+          port: 80
+          protocol: TCP
+      volume_mounts:
+        - name: store
+          mount_path: /data
+      env:
+        - name: PORT
+          value: "8000"
+        - name: SARVAM_MCP_TRANSPORT
+          value: "http"
+        - name: SARVAM_MCP_PUBLIC_URL
+          value: "https://mcp.sarvam.ai"
+        - name: SARVAM_MCP_STORE_DIR
+          value: "/data/store"
+        - name: SARVAM_MCP_FILE_TTL_SECONDS
+          value: "3600"
+        - name: SARVAM_MCP_MAX_UPLOAD_BYTES
+          value: "104857600"
+        - name: SARVAM_MCP_RATE_LIMIT_RPS
+          value: "10"
+        - name: SARVAM_MCP_RATE_LIMIT_BURST
+          value: "60"
+        # Browser-based clients (e.g. MCP Inspector) must be listed here or get 403.
+        - name: SARVAM_MCP_ALLOWED_ORIGINS
+          value: "https://mcp.sarvam.ai"
+        - name: SARVAM_MCP_SIGNING_SECRET
+          ref:
+            source: secretKeyRef
+            name: sarvam-mcp-server-secrets
+            key: signing-secret
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "512Mi"
+        limits:
+          cpu: "1"
+          memory: "1Gi"
+
+  kube_service_config:
+    type: "ClusterIP"
+    ports:
+      http:
+        port: 80
+        protocol: "TCP"
+        targetPort: 8000
+
+  ingress:
+    enabled: true
+    platform: azure
+    AFD: true
+    rewrite: false
+    name: sarvam-mcp-server-ingress
+    class: kong
+    clusterIssuer: letsencrypt-prod
+    host: mcp.sarvam.ai
+    servicePort: 80
+    # Dubbing / doc-translate / long STT can take minutes; SSE keeps the stream open.
+    requestTimeout: "600"
+    connectionDrainingTimeout: "60"
+    routes:
+      - path: /mcp
+        port: 80
+      - path: /files
+        port: 80
+      - path: /uploads
+        port: 80
+
+  hpa:
+    min_replicas: 2
+    max_replicas: 6
+    resource_metrics:
+      - name: cpu
+        target_type: Utilization
+        target_value: 70
+      - name: memory
+        target_type: Utilization
+        target_value: 75
