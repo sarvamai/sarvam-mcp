@@ -229,14 +229,16 @@ async def test_responses_logprobs_include_and_provisioned_hint(make_server, http
         )
 
 
-# ---- Prism clef / embeddings provisioned hint -----------------------------
+# ---- Prism clef / embeddings are serverless (no provisioned hint) ---------
 
 
-async def test_clef_and_embeddings_404_say_contact_support(make_server, httpx_mock):
+async def test_clef_and_embeddings_404_do_not_claim_provisioned(make_server, httpx_mock):
+    """clef and embeddinggemma-2 went serverless on 2026-12-07: a 404 is a real
+    not-found, not an access-request prompt."""
     httpx_mock.add_response(
         url="https://api.sarvam.ai/v2/systemone", status_code=404, json={"error": {"message": "nf"}}
     )
-    with pytest.raises(ToolError, match="support@sarvam.ai"):
+    with pytest.raises(ToolError) as prism_exc:
         await call_tool(
             make_server(prism),
             "sarvam_tools_prism_decide",
@@ -244,13 +246,17 @@ async def test_clef_and_embeddings_404_say_contact_support(make_server, httpx_mo
             model="clef",
             questions={"q": {"type": "noul", "instructions": "yes?"}},
         )
+    assert "support@sarvam.ai" not in str(prism_exc.value)
+    assert "Provisioned Throughput" not in str(prism_exc.value)
+
     httpx_mock.add_response(
         url="https://api.sarvam.ai/v2/embeddings",
         status_code=404,
         json={"error": {"message": "nf"}},
     )
-    with pytest.raises(ToolError, match="Provisioned Throughput"):
+    with pytest.raises(ToolError) as embed_exc:
         await call_tool(make_server(embeddings), "sarvam_tools_embed", input="x")
+    assert "Provisioned Throughput" not in str(embed_exc.value)
 
 
 # ---- model listing --------------------------------------------------------
@@ -269,7 +275,7 @@ async def test_list_models_reports_provisioned_models_without_access(make_server
     )
     out = await call_tool(make_server(models), "sarvam_tools_list_models")
     missing = {m["model"] for m in out["provisioned_without_access"]}
-    assert missing == {"kimi-k3.1-pro", "clef", "embeddinggemma-2"}
+    assert missing == {"kimi-k3.1-pro"}
     assert "support@sarvam.ai" in out["how_to_get_access"]
     assert "400" in out["deepseekv4-pro_note"]
 
