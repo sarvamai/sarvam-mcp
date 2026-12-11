@@ -82,3 +82,62 @@ async def test_realtime_stt_sends_odia_as_or_in(make_server, monkeypatch, tmp_pa
             make_server(stt), "sarvam_tools_stt_realtime", audio_path=str(clip), language_code="od-IN"
         )
     assert seen["language_code"] == "or-IN"
+
+
+async def test_realtime_stt_sends_word_timestamp_granularity(make_server, monkeypatch, tmp_path):
+    """Word timestamps on the realtime WS ride the `timestamp_granularity` query param."""
+    import wave
+
+    from sarvam_mcp.tools import stt
+
+    clip = tmp_path / "a.wav"
+    with wave.open(str(clip), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\0\0" * 1600)
+
+    seen: dict = {}
+
+    def fake_ws_url(base_url, path, params):
+        seen.update(params)
+        raise RuntimeError("stop before connecting")
+
+    monkeypatch.setattr(stt, "_ws_url", fake_ws_url)
+    with pytest.raises(ToolError, match="stop before connecting"):
+        await call_tool(
+            make_server(stt),
+            "sarvam_tools_stt_realtime",
+            audio_path=str(clip),
+            timestamp_granularity="word",
+        )
+    assert seen["timestamp_granularity"] == "word"
+
+
+async def test_realtime_stt_rejects_word_timestamps_on_legacy_model(
+    make_server, monkeypatch, tmp_path
+):
+    """`word` timestamps are saaras:v4 only, so the legacy model is refused before upload."""
+    import wave
+
+    from sarvam_mcp.tools import stt
+
+    clip = tmp_path / "a.wav"
+    with wave.open(str(clip), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\0\0" * 1600)
+
+    def fake_ws_url(base_url, path, params):  # pragma: no cover - must not run
+        raise AssertionError("connected despite an unsupported model")
+
+    monkeypatch.setattr(stt, "_ws_url", fake_ws_url)
+    with pytest.raises((ValueError, ToolError), match="saaras:v4"):
+        await call_tool(
+            make_server(stt),
+            "sarvam_tools_stt_realtime",
+            audio_path=str(clip),
+            model="saaras:v3-realtime",
+            timestamp_granularity="word",
+        )

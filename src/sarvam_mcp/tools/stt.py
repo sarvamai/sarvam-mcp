@@ -458,8 +458,8 @@ def register(mcp: FastMCP) -> None:
             "GET /speech-to-text-realtime/ws. Use this when you need the realtime "
             "protocol (partials, VAD). Compressed audio and long recordings belong "
             "on sarvam_tools_stt_transcribe or sarvam_tools_stt_batch_submit.\n\n"
-            "Default model is saaras:v4 (keyterms supported); saaras:v3-realtime is legacy. "
-            "`language_code='unknown'` is sent as `auto`."
+            "Default model is saaras:v4 (keyterms and word timestamps supported); "
+            "saaras:v3-realtime is legacy. `language_code='unknown'` is sent as `auto`."
         ),
     )
     async def sarvam_stt_realtime(
@@ -480,9 +480,21 @@ def register(mcp: FastMCP) -> None:
         keyterms: list[str] | None = Field(
             default=None, description="Saaras v4 only. Up to 50 terms."
         ),
+        timestamp_granularity: Literal["word"] | None = Field(
+            default=None,
+            description=(
+                "Set to 'word' to add a `words` list to every transcript.final: one "
+                "{text, start, end} entry per word, in seconds from the start of the "
+                "stream, the same shape the REST API returns. saaras:v4 only, in "
+                "transcribe, codemix, verbatim or translit mode; 'segment' is not "
+                "supported on this endpoint — leave it unset and read the utterance's "
+                "start_s/end_s instead."
+            ),
+        ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_timestamp_granularity(timestamp_granularity, model, mode)
         path = Path(audio_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"Audio file not found: {path}")
@@ -499,6 +511,8 @@ def register(mcp: FastMCP) -> None:
         }
         if keyterms and model == "saaras:v4":
             params["keyterms"] = json.dumps(keyterms)
+        if timestamp_granularity:
+            params["timestamp_granularity"] = timestamp_granularity
         ws_url = _ws_url(sc.config.base_url, STT_REALTIME_PATH, params)
 
         finals: list[dict[str, Any]] = []
@@ -533,13 +547,23 @@ def register(mcp: FastMCP) -> None:
         transcript = " ".join(
             str(item.get("text") or "") for item in finals if item.get("text")
         ).strip()
-        return {
+        result: dict[str, Any] = {
             "transcript": transcript,
             "finals": finals,
             "partials": partials[-5:],
             "model": model,
             "observability": metrics.to_response_block(),
         }
+        if timestamp_granularity == "word":
+            # One flat list across utterances, each word keeping its utterance index so a
+            # caller can still tell utterances apart.
+            result["words"] = [
+                {**word, "utterance_idx": final.get("utterance_idx")}
+                for final in finals
+                for word in (final.get("words") or [])
+                if isinstance(word, dict)
+            ]
+        return result
 
 
 def _check_timestamp_granularity(granularity: str | None, model: str, mode: str) -> None:
