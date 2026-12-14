@@ -185,3 +185,68 @@ def test_server_json_matches_pyproject_version():
 def test_no_obsolete_batch_stt_path_in_builder_text():
     for f in (ROOT / "src" / "sarvam_mcp" / "code").glob("*.py"):
         assert "/speech-to-text/job/init" not in f.read_text(), f.name
+
+
+# ---- #147 localize reports every untranslated key=value entry -------------
+
+
+async def test_localize_kv_counts_untranslated_entries_after_failure(
+    make_server, httpx_mock, tmp_path
+):
+    """After one request fails, the entries left in the source language still
+    count towards ``strings_remaining``.
+
+    Before the fix ``total`` was only incremented for entries that reached the
+    API, so the response reported 1 remaining when 3 were actually untranslated.
+    """
+    src = tmp_path / "strings.en.properties"
+    src.write_text(
+        "greeting=Hello\nthanks=Thank you\nfarewell=Goodbye\nreminder=See you\n"
+    )
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/translate",
+        json={"translated_text": "नमस्ते", "source_language_code": "en-IN"},
+    )
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/translate",
+        status_code=400,
+        json={"error": {"message": "invalid target language"}},
+    )
+
+    out = await call_tool(
+        make_server(localize),
+        "sarvam_tools_localize",
+        source_path=str(src),
+        target_language_code="hi-IN",
+    )
+
+    assert out["complete"] is False
+    assert out["strings_translated"] == 1
+    assert out["strings_remaining"] == 3
+
+    written = Path(out["output_path"]).read_text().splitlines()
+    assert written[0].startswith("greeting= ")
+    assert written[1] == "thanks=Thank you"
+    assert written[3] == "reminder=See you"
+
+
+async def test_localize_kv_counts_remainder_when_first_call_fails(
+    make_server, httpx_mock, tmp_path
+):
+    src = tmp_path / "s.en.properties"
+    src.write_text("# keep me\na=One\n\nb=Two\nc=Three\n")
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/translate",
+        status_code=400,
+        json={"error": {"message": "invalid request"}},
+    )
+
+    out = await call_tool(
+        make_server(localize),
+        "sarvam_tools_localize",
+        source_path=str(src),
+        target_language_code="hi-IN",
+    )
+
+    assert out["strings_translated"] == 0
+    assert out["strings_remaining"] == 3

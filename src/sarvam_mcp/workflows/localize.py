@@ -139,9 +139,6 @@ def register(mcp: FastMCP) -> None:
                 total = 0
                 out_lines: list[str] = []
                 for raw in lines:
-                    if failure is not None:
-                        out_lines.append(raw)  # keep the rest untranslated
-                        continue
                     if "=" not in raw or raw.lstrip().startswith("#"):
                         out_lines.append(raw)
                         continue
@@ -153,7 +150,14 @@ def register(mcp: FastMCP) -> None:
                     if count >= max_strings:
                         out_lines.append(raw)
                         continue
+                    # Count every eligible entry, translated or not. Once a
+                    # request fails the remaining entries stay in the source
+                    # language, but they are still outstanding work, so
+                    # `strings_remaining` must include them (#147).
                     total += 1
+                    if failure is not None:
+                        out_lines.append(raw)  # keep the rest untranslated
+                        continue
                     await pace.wait()
                     try:
                         translated = await translate_text(
