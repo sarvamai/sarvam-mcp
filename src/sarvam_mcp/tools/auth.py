@@ -88,7 +88,7 @@ def _save_key(api_key: str) -> None:
 
     preserved: list[str] = []
     if CREDENTIALS_PATH.exists():
-        for raw in CREDENTIALS_PATH.read_text().splitlines():
+        for raw in CREDENTIALS_PATH.read_text(encoding="utf-8").splitlines():
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
@@ -105,14 +105,14 @@ def _save_key(api_key: str) -> None:
 
     tmp = CREDENTIALS_PATH.with_suffix(".tmp")
     if sys.platform == "win32":
-        tmp.write_text(body)
+        tmp.write_text(body, encoding="utf-8")
         _restrict_permissions(tmp)
     else:
         # Create the file 0o600 from the start so the key is never readable
         # by other users, even briefly (#86).
         tmp.unlink(missing_ok=True)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(body)
     tmp.replace(CREDENTIALS_PATH)
 

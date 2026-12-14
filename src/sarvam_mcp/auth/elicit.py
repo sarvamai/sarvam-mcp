@@ -60,7 +60,7 @@ def _read_key_from_credentials() -> str | None:
     """Read ``api_key`` from ``~/.sarvam/credentials``."""
     if not CREDENTIALS_PATH.exists():
         return None
-    for raw in CREDENTIALS_PATH.read_text().splitlines():
+    for raw in CREDENTIALS_PATH.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
