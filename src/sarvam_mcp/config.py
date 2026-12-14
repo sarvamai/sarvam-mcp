@@ -55,7 +55,7 @@ def _read_credentials_file() -> dict[str, str]:
     if not path.exists():
         return {}
     out: dict[str, str] = {}
-    for raw in path.read_text().splitlines():
+    for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

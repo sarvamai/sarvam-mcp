@@ -133,7 +133,10 @@ def register(mcp: FastMCP) -> None:
         out_dir = Path(sc.config.base_path)
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / f"sarvam-embeddings-{uuid.uuid4().hex[:8]}.json"
-        out_path.write_text(json.dumps({"model": result["model"], "embeddings": vectors}))
+        out_path.write_text(
+            json.dumps({"model": result["model"], "embeddings": vectors}),
+            encoding="utf-8",
+        )
         result["file_path"] = str(out_path)
         result["preview"] = [v[:5] if isinstance(v, list) else str(v)[:24] for v in vectors[:3]]
         return result

@@ -97,7 +97,7 @@ def register(mcp: FastMCP) -> None:
 
         with measure_tool() as metrics:
             if src.suffix.lower() == ".json":
-                data = json.loads(src.read_text())
+                data = json.loads(src.read_text(encoding="utf-8"))
                 strings: list[tuple[list[str | int], str]] = []
                 _collect_strings(data, [], strings)
                 if len(strings) > max_strings:
@@ -130,11 +130,13 @@ def register(mcp: FastMCP) -> None:
                     if (i + 1) % 25 == 0:
                         await ctx.report_progress(i + 1, len(strings))
 
-                out_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+                out_path.write_text(
+                    json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
                 total = len(strings)
             else:
                 # Treat as `key=value` lines, preserving comments + blank lines.
-                lines = src.read_text().splitlines()
+                lines = src.read_text(encoding="utf-8").splitlines()
                 count = 0
                 total = 0
                 out_lines: list[str] = []
@@ -170,7 +172,7 @@ def register(mcp: FastMCP) -> None:
                         continue
                     out_lines.append(f"{key}= {translated}")
                     count += 1
-                out_path.write_text("\n".join(out_lines) + "\n")
+                out_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 
         partial: dict[str, Any] = {}
         if failure is not None:
