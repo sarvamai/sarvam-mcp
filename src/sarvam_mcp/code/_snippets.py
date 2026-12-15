@@ -26,8 +26,8 @@ resp = httpx.post(
         "language_code": "hi-IN",
         "speaker": "shubh",         # v3 voice; see sarvam_code_speakers
         "model": "bulbul:v3",  # or "bulbul:v4-flash" + a persona speaker, e.g. "simran_en_customer"
-        "speech_sample_rate": 24000,
-        "enable_preprocessing": True,
+        "speech_sample_rate": 22050,
+        "enable_preprocessing": False,
     },
     timeout=60.0,
 )
@@ -55,8 +55,8 @@ const resp = await fetch("https://api.sarvam.ai/text-to-speech", {
     language_code: "hi-IN",
     speaker: "shubh",          // v3 voice
     model: "bulbul:v3",        // or "bulbul:v4-flash" with a persona speaker, e.g. "simran_en_customer"
-    speech_sample_rate: 24000,
-    enable_preprocessing: true,
+    speech_sample_rate: 22050,
+    enable_preprocessing: false,
   }),
 });
 if (!resp.ok) throw new Error(`${resp.status}: ${await resp.text()}`);
@@ -76,7 +76,7 @@ curl -sS https://api.sarvam.ai/text-to-speech \\
     "language_code": "hi-IN",
     "speaker": "shubh",
     "model": "bulbul:v3",
-    "speech_sample_rate": 24000
+    "speech_sample_rate": 22050
   }' \\
   | jq -r '.audios[0]' | base64 -d > hello.wav
 '''

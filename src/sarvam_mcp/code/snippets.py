@@ -468,6 +468,11 @@ def _warn(field: str, message: str, fix: str = "") -> dict[str, Any]:
     return {"severity": "warning", "field": field, "message": message, "fix": fix}
 
 
+def _is_number(value: Any) -> bool:
+    """True for real JSON numbers (bools are not numbers for validation)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
     issues: list[dict[str, Any]] = []
 
@@ -514,7 +519,14 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
             issues.append(_err("speech_sample_rate", "Invalid sample rate."))
         for f, lo, hi in (("pace", 0.5, 2.0), ("pitch", -0.5, 0.5), ("loudness", 0.1, 2.5)):
             v = body.get(f)
-            if isinstance(v, (int, float)) and not lo <= v <= hi:
+            if v is None:
+                continue
+            if not _is_number(v):
+                issues.append(_err(
+                    f, f"`{f}` must be a number between {lo} and {hi}, got {type(v).__name__}.",
+                    f"Use a numeric value in [{lo}, {hi}].",
+                ))
+            elif not lo <= v <= hi:
                 issues.append(_err(
                     f, f"`{f}` must be between {lo} and {hi} for bulbul:v3 / v4-flash.",
                     f"Use a value in [{lo}, {hi}].",
@@ -575,7 +587,13 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
             issues.append(_err("model", f"'{model}' invalid.",
                                f"Valid: {sorted(_VALID_LLM_MODELS)}"))
         t = body.get("temperature")
-        if t is not None and not (0.0 <= t <= 2.0):
+        if t is not None and not _is_number(t):
+            issues.append(_err(
+                "temperature",
+                f"Must be a number between 0.0 and 2.0, got {type(t).__name__}.",
+                "Pass a float such as 0.7, or omit the field.",
+            ))
+        elif t is not None and not (0.0 <= t <= 2.0):
             issues.append(_err("temperature", "Must be between 0.0 and 2.0."))
         max_tokens = body.get("max_tokens")
         # v1 turns reasoning off with an explicit null; sarvam-105b-conversations never reasons.
