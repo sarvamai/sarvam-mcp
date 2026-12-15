@@ -88,7 +88,7 @@ async def tts_synthesize(
     *,
     target_language_code: str,
     speaker: str | None = None,
-    speech_sample_rate: int = 24000,
+    speech_sample_rate: int = 22050,
     model: str = "bulbul:v3",
     filename_prefix: str = "sv-out",
     metrics: ToolMetrics | None = None,
@@ -102,7 +102,7 @@ async def tts_synthesize(
             "speaker": resolve_tts_speaker(model, speaker),
             "speech_sample_rate": speech_sample_rate,
             "model": model,
-            "enable_preprocessing": True,
+            "enable_preprocessing": False,
         },
     )
     if metrics is not None:

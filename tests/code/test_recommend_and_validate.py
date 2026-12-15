@@ -228,3 +228,57 @@ def test_validate_chat_rejects_n_above_one():
     body = {"model": "sarvam-105b", "messages": [{"role": "user", "content": "hi"}], "n": 2}
     issues = _validate("/v1/chat/completions", body)
     assert any(i["field"] == "n" and i["severity"] == "error" for i in issues)
+
+
+def test_validate_never_raises_on_non_numeric_values():
+    # Regression: temperature="hot" used to crash _validate with TypeError
+    # ("<=" not supported between float and str); pace="fast" was silently
+    # skipped. The validator must return issues, never raise, on any JSON.
+    chat = _validate(
+        "/v1/chat/completions",
+        {"model": "sarvam-105b", "messages": [{"role": "user", "content": "x"}], "temperature": "hot"},
+    )
+    assert any(i["field"] == "temperature" and i["severity"] == "error" for i in chat)
+
+    tts = _validate(
+        "/text-to-speech",
+        {
+            "text": "x",
+            "language_code": "hi-IN",
+            "model": "bulbul:v3",
+            "speaker": "shubh",
+            "pace": "fast",
+            "pitch": [1],
+            "loudness": {"db": 3},
+        },
+    )
+    for field in ("pace", "pitch", "loudness"):
+        assert any(i["field"] == field and i["severity"] == "error" for i in tts), field
+
+
+def test_validate_bool_is_not_a_number():
+    issues = _validate(
+        "/v1/chat/completions",
+        {"model": "sarvam-105b", "messages": [{"role": "user", "content": "x"}], "temperature": True},
+    )
+    assert any(i["field"] == "temperature" for i in issues)
+
+
+def test_tts_snippets_and_workflow_helper_use_tool_defaults():
+    # The fern-sync round fixed the atomic TTS tool to the API defaults
+    # (22050 Hz / preprocessing off) but left copy-paste snippets and the
+    # composite-workflow helper on the old 24000/True pair.
+    import inspect
+
+    from sarvam_mcp.code._snippets import CURL_TTS, JS_TTS, PY_TTS
+    from sarvam_mcp.workflows import _helpers
+
+    for snippet in (PY_TTS, JS_TTS, CURL_TTS):
+        assert "24000" not in snippet
+        assert "22050" in snippet
+    assert "enable_preprocessing: True" not in PY_TTS
+    assert "enable_preprocessing: true" not in JS_TTS
+
+    helper_src = inspect.getsource(_helpers.tts_synthesize)
+    assert "speech_sample_rate: int = 22050" in helper_src
+    assert '"enable_preprocessing": False' in helper_src
