@@ -345,7 +345,9 @@ def register(mcp: FastMCP) -> None:
                         "job_state": status_resp.get("job_state", "timeout"),
                         "error": (
                             f"Job did not complete within "
-                            f"{MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS}s. "
+                            # Elapsed at the last poll: first check is immediate
+                            # and there is no sleep after the final attempt.
+                            f"{(MAX_POLL_ATTEMPTS - 1) * POLL_INTERVAL_SECONDS}s. "
                             f"Poll manually with sarvam_tools_stt_batch_status."
                         ),
                         "observability": metrics.to_response_block(),

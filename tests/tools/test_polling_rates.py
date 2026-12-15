@@ -15,10 +15,11 @@ def test_stt_batch_polling_within_payg_bucket():
     payg_per_min = RATE_LIMITS["stt_batch"]["payg"]
     polls_per_min = 60 / stt.POLL_INTERVAL_SECONDS
     assert polls_per_min <= payg_per_min
-    # Total patience window stays at least the previous 180s.
-    assert stt.MAX_POLL_ATTEMPTS * stt.POLL_INTERVAL_SECONDS >= 180
+    # Actual elapsed window (first poll immediate, 59 sleeps) stays ≥180s —
+    # the same (attempts-1)*interval math the timeout message reports.
+    assert (stt.MAX_POLL_ATTEMPTS - 1) * stt.POLL_INTERVAL_SECONDS >= 180
 
 
 def test_vision_polling_within_extract_bucket():
     payg_per_min = RATE_LIMITS["doc_ai_extract"]["payg"]
-    assert 60 / vision.POLL_INTERVAL_SECONDS <= payg_per_min
+    assert payg_per_min >= 60 / vision.POLL_INTERVAL_SECONDS
