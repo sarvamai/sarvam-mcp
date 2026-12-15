@@ -29,9 +29,14 @@ def quote_path_segment(value: str) -> str:
     Tool arguments are caller-controlled; without this, an ID like
     ``../../admin?x=1`` could traverse to a different authenticated
     endpoint. Normal IDs (alphanumerics, ``-``, ``_``) pass through
-    unchanged.
+    unchanged. Exact ``.``/``..`` segments are rejected: `quote` never
+    encodes dots, and httpx normalizes dot-segments away
+    (``/v2/models/..`` → ``/v2``), which would escape the resource path.
     """
-    return quote(str(value), safe="")
+    text = str(value)
+    if text in ("", ".", ".."):
+        raise ValueError(f"Invalid ID {text!r}: not a usable path segment.")
+    return quote(text, safe="")
 
 
 @asynccontextmanager

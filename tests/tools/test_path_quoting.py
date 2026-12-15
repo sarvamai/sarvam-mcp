@@ -7,6 +7,8 @@ query/fragment, or split the path.
 
 from __future__ import annotations
 
+import pytest
+
 from sarvam_mcp.tools import dictate, models, pronunciation, vision
 from sarvam_mcp.tools._common import quote_path_segment
 from tests.tools.conftest import call_tool
@@ -19,6 +21,23 @@ def test_quote_path_segment_encodes_separators_but_passes_normal_ids():
     assert quote_path_segment(EVIL) == EVIL_ENCODED
     assert quote_path_segment("job_123-ABC") == "job_123-ABC"
     assert quote_path_segment("a b") == "a%20b"
+    assert quote_path_segment("a..b") == "a..b"  # embedded dots are fine
+
+
+@pytest.mark.parametrize("segment", [".", "..", ""])
+def test_quote_path_segment_rejects_dot_and_empty_segments(segment):
+    # quote() never encodes dots and httpx normalizes dot-segments away
+    # (/v2/models/.. -> /v2), so exact dot segments must be rejected.
+    with pytest.raises(ValueError, match="Invalid ID"):
+        quote_path_segment(segment)
+
+
+async def test_dot_segment_job_id_rejected_before_any_request(make_server, httpx_mock):
+    from fastmcp.exceptions import ToolError
+
+    with pytest.raises(ToolError, match="Invalid ID"):
+        await call_tool(make_server(dictate), "sarvam_tools_dictate_job_status", job_id="..")
+    assert httpx_mock.get_requests() == []
 
 
 async def test_dictate_job_status_quotes_job_id(make_server, httpx_mock):
