@@ -21,7 +21,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx, resolve_file_input
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx, resolve_file_input
 from sarvam_mcp.tools.stt import _guess_audio_mime
 
 VOICES_BASE = "/voices"
@@ -318,7 +318,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            payload, call = await sc.client.get_json(f"{VOICES_BASE}/{voice_id}")
+            payload, call = await sc.client.get_json(f"{VOICES_BASE}/{quote_path_segment(voice_id)}")
             metrics.merge(call)
         body = payload if isinstance(payload, dict) else {}
         return {"voice": body.get("data"), "observability": metrics.to_response_block()}
@@ -337,7 +337,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            _, call = await sc.client.delete_json(f"{VOICES_BASE}/delete/{voice_id}")
+            _, call = await sc.client.delete_json(f"{VOICES_BASE}/delete/{quote_path_segment(voice_id)}")
             metrics.merge(call)
         return {"voice_id": voice_id, "deleted": True, "observability": metrics.to_response_block()}
 

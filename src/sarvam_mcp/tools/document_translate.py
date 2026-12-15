@@ -13,12 +13,13 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlencode
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx
 from sarvam_mcp.tools._uploads import presigned_put_headers
 from sarvam_mcp.tools.vision import _guess_doc_mime
 
@@ -118,7 +119,7 @@ def register(mcp: FastMCP) -> None:
                 headers=presigned_put_headers(_guess_doc_mime(path), azure=True),
             )
             started, call = await sc.client.post_json(
-                f"{DOC_TRANSLATE_BASE}/{job_id}/start", json_body={}
+                f"{DOC_TRANSLATE_BASE}/{quote_path_segment(job_id)}/start", json_body={}
             )
             metrics.merge(call)
 
@@ -156,7 +157,7 @@ def register(mcp: FastMCP) -> None:
         downloads: dict[str, Any] = {}
         with measure_tool() as metrics:
             status, call = await sc.client.get_json(
-                f"{DOC_TRANSLATE_BASE}/{job_id}/live-status"
+                f"{DOC_TRANSLATE_BASE}/{quote_path_segment(job_id)}/live-status"
             )
             metrics.merge(call)
             if export:
@@ -167,16 +168,21 @@ def register(mcp: FastMCP) -> None:
                     if not isinstance(lang, str):
                         continue
                     triggered, call = await sc.client.post_json(
-                        f"{DOC_TRANSLATE_BASE}/{job_id}/export?lang={lang}",
+                        f"{DOC_TRANSLATE_BASE}/{quote_path_segment(job_id)}/export"
+                        f"?{urlencode({'lang': lang})}",
                         json_body={},
                     )
                     metrics.merge(call)
                     export_id = triggered.get("export_id")
-                    query = f"export_id={export_id}" if export_id else f"lang={lang}"
+                    query = (
+                        urlencode({"export_id": export_id})
+                        if export_id
+                        else urlencode({"lang": lang})
+                    )
                     exported: dict[str, Any] = {}
                     for _ in range(6):
                         exported, call = await sc.client.get_json(
-                            f"{DOC_TRANSLATE_BASE}/{job_id}/export/status?{query}"
+                            f"{DOC_TRANSLATE_BASE}/{quote_path_segment(job_id)}/export/status?{query}"
                         )
                         metrics.merge(call)
                         if exported.get("export_state") in {"Completed", "Failed"}:

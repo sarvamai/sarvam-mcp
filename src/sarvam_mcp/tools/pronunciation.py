@@ -14,7 +14,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx
 
 PRONDICT_BASE = "/text-to-speech/pronunciation-dictionary"
 
@@ -56,7 +56,7 @@ def register(mcp: FastMCP) -> None:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
             payload, call = await sc.client.get_json(
-                f"{PRONDICT_BASE}/{dictionary_id}"
+                f"{PRONDICT_BASE}/{quote_path_segment(dictionary_id)}"
             )
             metrics.merge(call)
         return {

@@ -20,7 +20,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx, resolve_file_input
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx, resolve_file_input
 from sarvam_mcp.tools.stt import _guess_audio_mime
 
 DICTATE_PATH = "/v2/dictate"
@@ -339,7 +339,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            payload, call = await sc.client.delete_json(f"{DICTATE_JOBS_PATH}/{job_id}")
+            payload, call = await sc.client.delete_json(f"{DICTATE_JOBS_PATH}/{quote_path_segment(job_id)}")
             metrics.merge(call)
         return {
             "job_id": job_id,
@@ -363,7 +363,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            payload, call = await sc.client.get_json(f"{DICTATE_JOBS_PATH}/{job_id}")
+            payload, call = await sc.client.get_json(f"{DICTATE_JOBS_PATH}/{quote_path_segment(job_id)}")
             metrics.merge(call)
         body = payload if isinstance(payload, dict) else {}
         result = body.get("result") if isinstance(body.get("result"), dict) else None

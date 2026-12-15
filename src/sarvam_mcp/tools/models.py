@@ -21,7 +21,7 @@ from sarvam_mcp.tools._chat_models import (
     SUPPORT_EMAIL,
     SUPPORT_URL,
 )
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx
 
 MODELS_PATH = "/v2/models"
 
@@ -48,7 +48,7 @@ def register(mcp: FastMCP) -> None:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
             if model_id:
-                payload, call = await sc.client.get_json(f"{MODELS_PATH}/{model_id}")
+                payload, call = await sc.client.get_json(f"{MODELS_PATH}/{quote_path_segment(model_id)}")
                 metrics.merge(call)
                 return {
                     "model": payload,
