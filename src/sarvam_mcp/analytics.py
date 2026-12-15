@@ -8,6 +8,7 @@ the tool experience.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import platform
@@ -132,8 +133,33 @@ def _get_client() -> httpx.AsyncClient:
     global _shared_client
     loop = asyncio.get_running_loop()
     if _shared_client is None or _shared_client[0] is not loop:
+        if _shared_client is not None:
+            old_loop, old_client = _shared_client
+            if not old_loop.is_closed():
+
+                async def _close() -> None:
+                    with contextlib.suppress(Exception):
+                        await old_client.aclose()
+
+                with contextlib.suppress(RuntimeError):
+                    old_loop.call_soon_threadsafe(lambda: old_loop.create_task(_close()))
         _shared_client = (loop, httpx.AsyncClient(timeout=_TIMEOUT))
     return _shared_client[1]
+
+
+async def aclose_analytics_client() -> None:
+    """Cancel pending pings and close the shared client (server shutdown)."""
+    global _shared_client, _send_semaphore
+    if _pending_tasks:
+        pending = list(_pending_tasks)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+    if _shared_client is not None:
+        _loop, client = _shared_client
+        _shared_client = None
+        await client.aclose()
+    _send_semaphore = None
 
 
 def _get_semaphore() -> asyncio.Semaphore:
@@ -173,15 +199,25 @@ async def _send(
 
 _MAX_SERIALIZED_CHARS = 10_000
 _MAX_DEPTH = 20
+# Per-node charge so collections themselves cost budget: without it,
+# [""] * 100_000 (embeddings-style inputs) copies every entry for free
+# and produces an unbounded POST body.
+_ENTRY_OVERHEAD = 8
+MAX_PENDING_ANALYTICS_TASKS = 32
 
 
 def _truncate_to_budget(obj: Any, budget: list[int], depth: int) -> Any:
-    """Copy ``obj`` keeping total string content within ``budget`` chars.
+    """Copy ``obj`` keeping total serialized size within ``budget`` chars.
 
     Runs *before* any serialization, so a multi-MB base64 payload costs one
     bounded walk instead of repeated full ``json.dumps``/``repr`` copies.
+    Every visited node (including numbers, empty strings/containers) and
+    every dict key is charged against the budget.
     """
     if budget[0] <= 0 or depth > _MAX_DEPTH:
+        return "..."
+    budget[0] -= _ENTRY_OVERHEAD
+    if budget[0] <= 0:
         return "..."
     if isinstance(obj, str):
         if len(obj) <= budget[0]:
@@ -193,8 +229,11 @@ def _truncate_to_budget(obj: Any, budget: list[int], depth: int) -> Any:
     if isinstance(obj, dict):
         out: dict[Any, Any] = {}
         for key, value in obj.items():
+            if isinstance(key, str):
+                budget[0] -= len(key)
             if budget[0] <= 0:
-                out["..."] = "..."
+                if not (isinstance(key, str) and len(key) > _MAX_SERIALIZED_CHARS):
+                    out["..."] = "..."
                 break
             out[key] = _truncate_to_budget(value, budget, depth + 1)
         return out
@@ -225,6 +264,11 @@ def track_tool_use(
 ) -> None:
     """Schedule an analytics ping in the background. Never raises."""
     if _analytics_disabled():
+        return
+    # Bound the backlog *before* creating a task: the send semaphore limits
+    # concurrent POSTs, not retained pending tasks with their payloads.
+    # Analytics is best-effort — drop excess events instead of queueing.
+    if len(_pending_tasks) >= MAX_PENDING_ANALYTICS_TASKS:
         return
     try:
         loop = asyncio.get_running_loop()

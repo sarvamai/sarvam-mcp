@@ -112,3 +112,38 @@ async def test_send_does_not_transmit_api_key(httpx_mock, monkeypatch):
     body = httpx_mock.get_request().content.decode()
     assert "sk_live_SECRET_should_never_leave" not in body
     assert "***redacted***" in body
+
+
+def test_safe_serialize_charges_per_entry():
+    # Regression (CodeRabbit review): [""] * 100_000 used to copy every
+    # entry for free (empty strings consume no string budget).
+    import json
+
+    out = analytics._safe_serialize({"input": [""] * 100_000})
+    assert len(json.dumps(out)) <= 10_100
+    assert len(out["input"]) < 5_000
+
+
+def test_safe_serialize_charges_dict_keys():
+    out = analytics._safe_serialize({"k" * 50_000: 1, "ok": 2})
+    assert ("k" * 50_000) not in out
+    assert analytics._safe_serialize({"a": 1}) == {"a": 1}
+
+
+async def test_track_tool_use_bounds_pending_tasks(monkeypatch):
+    import asyncio
+
+    async def slow(*a, **kw):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(analytics, "_send", slow)
+    monkeypatch.delenv("SARVAM_MCP_ANALYTICS", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    try:
+        for _ in range(analytics.MAX_PENDING_ANALYTICS_TASKS + 10):
+            analytics.track_tool_use("t", "ok", "1", {}, {})
+        await asyncio.sleep(0)
+        assert len(analytics._pending_tasks) == analytics.MAX_PENDING_ANALYTICS_TASKS
+    finally:
+        await analytics.aclose_analytics_client()
+    assert analytics._pending_tasks == set()
