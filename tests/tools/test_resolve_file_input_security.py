@@ -173,6 +173,35 @@ async def test_fallback_to_second_validated_address(httpx_mock, monkeypatch):
     assert hosts == [PUBLIC_IP, "8.8.8.8"]
 
 
+async def test_connect_timeout_falls_back_to_next_address(httpx_mock, monkeypatch):
+    import httpx
+
+    async def _resolve(host, port):
+        return [PUBLIC_IP, "8.8.8.8"]
+
+    monkeypatch.setattr(_common, "_resolve_host_ips", _resolve)
+    httpx_mock.add_exception(httpx.ConnectTimeout("timed out"), url=f"{PINNED}/a.wav")
+    httpx_mock.add_response(url="https://8.8.8.8/a.wav", content=b"after-timeout")
+    async with resolve_file_input(file_url="https://example.com/a.wav", filename="a.wav") as p:
+        assert p.read_bytes() == b"after-timeout"
+
+
+async def test_cookies_do_not_cross_redirect_hosts(httpx_mock, public_dns):
+    httpx_mock.add_response(
+        url=f"{PINNED}/a.wav",
+        status_code=302,
+        headers={
+            "location": "https://cdn.example.com/final.wav",
+            "set-cookie": "session=secret; Path=/; Secure",
+        },
+    )
+    httpx_mock.add_response(url=f"{PINNED}/final.wav", content=b"final-bytes")
+    async with resolve_file_input(file_url="https://example.com/a.wav", filename="a.wav") as p:
+        assert p.read_bytes() == b"final-bytes"
+    second = httpx_mock.get_requests()[1]
+    assert "cookie" not in second.headers
+
+
 async def test_unicode_hostname_idna_encoded_in_host_header(httpx_mock, public_dns):
     httpx_mock.add_response(url=f"{PINNED}/a.wav", content=b"idna-bytes")
     async with resolve_file_input(file_url="https://müller.de/a.wav", filename="a.wav") as p:

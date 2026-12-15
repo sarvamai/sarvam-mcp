@@ -216,10 +216,18 @@ async def resolve_file_input(
                 # stalls mid-body without yielding a chunk.
                 async with asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS):
                     current_url = file_url
-                    async with httpx.AsyncClient(
-                        timeout=httpx.Timeout(120.0), follow_redirects=False
-                    ) as client:
-                        for hop in range(MAX_DOWNLOAD_REDIRECTS + 1):
+                    # Fresh client per hop: its cookie jar must not carry
+                    # cookies across hosts (httpx scopes cookies by the
+                    # pinned-IP URL, not by the logical Host header).
+                    # trust_env=False: ambient HTTPS_PROXY must not reroute
+                    # a pinned download through a CONNECT tunnel (which
+                    # would also break TLS verification against the IP).
+                    for hop in range(MAX_DOWNLOAD_REDIRECTS + 1):
+                        async with httpx.AsyncClient(
+                            timeout=httpx.Timeout(120.0, connect=10.0),
+                            follow_redirects=False,
+                            trust_env=False,
+                        ) as client:
                             # Validate + pin every hop: a public URL must not
                             # be able to bounce the download to an internal
                             # address, nor rebind DNS at connect time. On a
@@ -228,7 +236,7 @@ async def resolve_file_input(
                             candidates = await _validated_download_candidates(current_url)
                             redirect_location: str | None = None
                             downloaded_ok = False
-                            last_connect_error: httpx.ConnectError | None = None
+                            last_connect_error: httpx.TransportError | None = None
                             for pinned_url, headers, extensions in candidates:
                                 tmp.seek(0)
                                 tmp.truncate()
@@ -256,7 +264,7 @@ async def resolve_file_input(
                                             tmp.write(chunk)
                                         downloaded_ok = True
                                         break
-                                except httpx.ConnectError as exc:  # incl. ConnectTimeout
+                                except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                                     last_connect_error = exc
                                     continue
                             if redirect_location is not None:
