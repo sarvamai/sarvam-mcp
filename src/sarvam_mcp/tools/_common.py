@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urljoin, urlparse, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 from fastmcp import Context
@@ -36,6 +36,7 @@ MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MB
 # between validation and connect (DNS-rebinding TOCTOU).
 DOWNLOAD_TIMEOUT_SECONDS = 120.0  # overall deadline across all hops/chunks
 MAX_DOWNLOAD_REDIRECTS = 5
+MAX_DOWNLOAD_ADDRESS_ATTEMPTS = 3  # validated IPs tried per hop before giving up
 _ALLOWED_DOWNLOAD_PORTS = frozenset({None, 80, 443, 8443})
 _BLOCKED_HOST_SUFFIXES = (".local", ".internal")
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -50,15 +51,21 @@ async def _resolve_host_ips(host: str, port: int) -> list[str]:
     return [str(info[4][0]) for info in infos]
 
 
-async def _pinned_download_url(url: str) -> tuple[str, dict[str, str], dict[str, str]]:
-    """Validate ``url`` and return ``(pinned_url, headers, extensions)``.
+async def _validated_download_candidates(
+    url: str,
+) -> list[tuple[str, dict[str, str], dict[str, str]]]:
+    """Validate ``url`` and return pinned ``(url, headers, extensions)`` candidates.
 
-    The pinned URL replaces the hostname with a validated public IP so the
-    connection cannot resolve a different (internal) address at connect
-    time; the original hostname is preserved in the Host header and, for
-    https, as the TLS ``sni_hostname`` extension.
+    Each candidate replaces the hostname with one validated public IP so
+    the connection cannot resolve a different (internal) address at
+    connect time; the original (IDNA/ASCII) hostname is preserved in the
+    Host header and, for https, as the TLS ``sni_hostname`` extension.
+    Up to ``MAX_DOWNLOAD_ADDRESS_ATTEMPTS`` candidates are returned so a
+    refused first address can fall back to another *validated* address —
+    never to a fresh hostname lookup.
     """
-    parsed = urlparse(url)
+    # urlsplit (unlike urlparse) keeps ";params" in the path.
+    parsed = urlsplit(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"file_url must use http or https, got {parsed.scheme!r}.")
     if parsed.username or parsed.password:
@@ -82,33 +89,46 @@ async def _pinned_download_url(url: str) -> tuple[str, dict[str, str], dict[str,
         )
     except ValueError:
         literal_ip = None
+    # IDNA-encode for DNS/Host/SNI: httpx builds headers as ASCII and a
+    # raw Unicode hostname would raise UnicodeEncodeError there.
     if literal_ip is not None:
+        ascii_host = host
         ips = [literal_ip]
     else:
+        try:
+            ascii_host = host.encode("idna").decode("ascii")
+        except (UnicodeError, ValueError) as exc:
+            raise ValueError(f"file_url host {host!r} is not a valid hostname: {exc}") from exc
         dns_port = port or (443 if parsed.scheme == "https" else 80)
         try:
-            resolved = await _resolve_host_ips(host, dns_port)
+            resolved = await _resolve_host_ips(ascii_host, dns_port)
         except (OSError, TimeoutError) as exc:
             raise ValueError(f"Could not resolve file_url host {host!r}: {exc}") from exc
         if not resolved:
             raise ValueError(f"Could not resolve file_url host {host!r}.")
         ips = [ipaddress.ip_address(ip) for ip in resolved]
     for ip in ips:
-        if not ip.is_global:
+        # IPv4-mapped IPv6 (::ffff:a.b.c.d) reaches the embedded IPv4
+        # service; some Python versions miss its shared-address-space
+        # exception in IPv6 is_global, so check the mapped address too.
+        mapped = ip.ipv4_mapped if ip.version == 6 else None
+        if not ip.is_global or (mapped is not None and not mapped.is_global):
             raise ValueError(
                 f"file_url host {host!r} resolves to a non-public address ({ip}); "
                 "refusing to download from internal or loopback hosts."
             )
 
-    chosen = ips[0]
-    pinned_netloc = f"[{chosen}]" if chosen.version == 6 else str(chosen)
-    if port is not None:
-        pinned_netloc = f"{pinned_netloc}:{port}"
-    pinned_url = urlunsplit((parsed.scheme, pinned_netloc, parsed.path, parsed.query, ""))
-    host_header_host = f"[{host}]" if ":" in host else host
+    host_header_host = f"[{ascii_host}]" if ":" in ascii_host else ascii_host
     host_header = f"{host_header_host}:{port}" if port is not None else host_header_host
-    extensions = {"sni_hostname": host} if parsed.scheme == "https" else {}
-    return pinned_url, {"Host": host_header}, extensions
+    extensions = {"sni_hostname": ascii_host} if parsed.scheme == "https" else {}
+    candidates = []
+    for ip in ips[:MAX_DOWNLOAD_ADDRESS_ATTEMPTS]:
+        pinned_netloc = f"[{ip}]" if ip.version == 6 else str(ip)
+        if port is not None:
+            pinned_netloc = f"{pinned_netloc}:{port}"
+        pinned_url = urlunsplit((parsed.scheme, pinned_netloc, parsed.path, parsed.query, ""))
+        candidates.append((pinned_url, {"Host": host_header}, extensions))
+    return candidates
 
 
 @asynccontextmanager
@@ -202,32 +222,50 @@ async def resolve_file_input(
                         for hop in range(MAX_DOWNLOAD_REDIRECTS + 1):
                             # Validate + pin every hop: a public URL must not
                             # be able to bounce the download to an internal
-                            # address, nor rebind DNS at connect time.
-                            pinned_url, headers, extensions = await _pinned_download_url(
-                                current_url
-                            )
-                            async with client.stream(
-                                "GET", pinned_url, headers=headers, extensions=extensions
-                            ) as resp:
-                                if resp.status_code in _REDIRECT_STATUSES:
-                                    location = resp.headers.get("location")
-                                    if not location or hop == MAX_DOWNLOAD_REDIRECTS:
-                                        raise ValueError(
-                                            f"file_url redirected too many times or "
-                                            f"without a Location header ({resp.status_code})."
-                                        )
-                                    current_url = urljoin(current_url, location)
+                            # address, nor rebind DNS at connect time. On a
+                            # connect failure, fall back to the next
+                            # *validated* address (bounded, same deadline).
+                            candidates = await _validated_download_candidates(current_url)
+                            redirect_location: str | None = None
+                            downloaded_ok = False
+                            last_connect_error: httpx.ConnectError | None = None
+                            for pinned_url, headers, extensions in candidates:
+                                tmp.seek(0)
+                                tmp.truncate()
+                                try:
+                                    async with client.stream(
+                                        "GET", pinned_url, headers=headers, extensions=extensions
+                                    ) as resp:
+                                        if resp.status_code in _REDIRECT_STATUSES:
+                                            location = resp.headers.get("location")
+                                            if not location or hop == MAX_DOWNLOAD_REDIRECTS:
+                                                raise ValueError(
+                                                    f"file_url redirected too many times or "
+                                                    f"without a Location header ({resp.status_code})."
+                                                )
+                                            redirect_location = location
+                                            break
+                                        resp.raise_for_status()
+                                        downloaded = 0
+                                        async for chunk in resp.aiter_bytes(chunk_size=65536):
+                                            downloaded += len(chunk)
+                                            if downloaded > max_bytes:
+                                                raise ValueError(
+                                                    f"Downloaded file exceeds {max_bytes} byte limit."
+                                                )
+                                            tmp.write(chunk)
+                                        downloaded_ok = True
+                                        break
+                                except httpx.ConnectError as exc:  # incl. ConnectTimeout
+                                    last_connect_error = exc
                                     continue
-                                resp.raise_for_status()
-                                downloaded = 0
-                                async for chunk in resp.aiter_bytes(chunk_size=65536):
-                                    downloaded += len(chunk)
-                                    if downloaded > max_bytes:
-                                        raise ValueError(
-                                            f"Downloaded file exceeds {max_bytes} byte limit."
-                                        )
-                                    tmp.write(chunk)
-                                break
+                            if redirect_location is not None:
+                                current_url = urljoin(current_url, redirect_location)
+                                continue
+                            if not downloaded_ok:
+                                assert last_connect_error is not None  # candidates non-empty
+                                raise last_connect_error
+                            break
         finally:
             # Always release the handle before unlink: an open handle makes
             # unlink raise PermissionError on Windows and leaks the fd

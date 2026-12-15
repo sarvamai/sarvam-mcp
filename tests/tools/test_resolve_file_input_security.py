@@ -43,6 +43,8 @@ def public_dns(monkeypatch):
         "http://10.0.0.5/a.wav",
         "http://192.168.1.10/a.wav",
         "http://169.254.169.254/latest/meta-data/",  # cloud metadata
+        "https://[::ffff:10.0.0.1]/a.wav",  # IPv4-mapped private
+        "https://[::ffff:100.100.100.200]/a.wav",  # IPv4-mapped shared space (Alibaba metadata)
         "https://example.com:2379/a.wav",  # non-standard port
         "https://example.com:notaport/a.wav",
     ],
@@ -154,6 +156,38 @@ async def test_excess_padding_cannot_shrink_estimate_below_cap():
     with pytest.raises(ValueError, match="too large"):
         async with resolve_file_input(file_base64=payload, filename="a.wav", max_bytes=3):
             pass
+
+
+async def test_fallback_to_second_validated_address(httpx_mock, monkeypatch):
+    import httpx
+
+    async def _resolve(host, port):
+        return [PUBLIC_IP, "8.8.8.8"]
+
+    monkeypatch.setattr(_common, "_resolve_host_ips", _resolve)
+    httpx_mock.add_exception(httpx.ConnectError("refused"), url=f"{PINNED}/a.wav")
+    httpx_mock.add_response(url="https://8.8.8.8/a.wav", content=b"second-address-bytes")
+    async with resolve_file_input(file_url="https://example.com/a.wav", filename="a.wav") as p:
+        assert p.read_bytes() == b"second-address-bytes"
+    hosts = [r.url.host for r in httpx_mock.get_requests()]
+    assert hosts == [PUBLIC_IP, "8.8.8.8"]
+
+
+async def test_unicode_hostname_idna_encoded_in_host_header(httpx_mock, public_dns):
+    httpx_mock.add_response(url=f"{PINNED}/a.wav", content=b"idna-bytes")
+    async with resolve_file_input(file_url="https://müller.de/a.wav", filename="a.wav") as p:
+        assert p.read_bytes() == b"idna-bytes"
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["host"] == "xn--mller-kva.de"
+    assert request.extensions.get("sni_hostname") == "xn--mller-kva.de"
+
+
+async def test_semicolon_path_params_preserved(httpx_mock, public_dns):
+    httpx_mock.add_response(url=f"{PINNED}/a.wav;version=2", content=b"v2-bytes")
+    async with resolve_file_input(
+        file_url="https://example.com/a.wav;version=2", filename="a.wav"
+    ) as p:
+        assert p.read_bytes() == b"v2-bytes"
 
 
 async def test_base64_at_exact_cap_still_works():
