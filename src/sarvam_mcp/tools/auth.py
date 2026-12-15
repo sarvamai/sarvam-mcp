@@ -8,7 +8,9 @@ future sessions.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -65,8 +67,37 @@ def register(mcp: FastMCP) -> None:
                 ),
             }
 
+        # The key lands in a line-based credentials file: whitespace or
+        # control characters (above all '\n') would inject extra lines —
+        # a second api_key= line wins on read, silently replacing the key.
+        if len(key) > 1024 or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in key):
+            return {
+                "status": "invalid",
+                "message": (
+                    "That doesn't look like a valid Sarvam API key: keys are a "
+                    "single token with no whitespace. "
+                    f"Get yours at: {DASHBOARD_URL}"
+                ),
+            }
+
+        # Save first, then adopt in-memory: if the save fails (ACL/timeout/
+        # IO), the session must not silently run on a key that will be lost
+        # at restart, and the caller gets a structured failure to act on.
+        try:
+            _save_key(key)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            return {
+                "status": "save_failed",
+                "message": (
+                    "Your key was validated but could not be saved to "
+                    "~/.sarvam/credentials; it has NOT been applied to this "
+                    f"session. Error: {exc}\n\n"
+                    "Workaround: set the SARVAM_API_KEY environment variable "
+                    "for your MCP client config instead, or fix the error "
+                    "above and call this tool again."
+                ),
+            }
         set_auth(StaticKeyProvider(key))
-        _save_key(key)
 
         await ctx.info("API key saved to ~/.sarvam/credentials")
 
@@ -82,6 +113,10 @@ def register(mcp: FastMCP) -> None:
 
 def _save_key(api_key: str) -> None:
     """Save API key to ~/.sarvam/credentials, preserving other settings."""
+    # Defense in depth (the tool validates first): never write a key that
+    # could inject extra lines into the credentials file.
+    if not api_key or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in api_key):
+        raise ValueError("Invalid API key: keys are a single token with no whitespace.")
     CREDENTIALS_PATH.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform != "win32":
         os.chmod(CREDENTIALS_PATH.parent, 0o700)
@@ -103,18 +138,32 @@ def _save_key(api_key: str) -> None:
     for line in preserved:
         body += f"{line}\n"
 
-    tmp = CREDENTIALS_PATH.with_suffix(".tmp")
-    if sys.platform == "win32":
-        tmp.write_text(body)
-        _restrict_permissions(tmp)
-    else:
-        # Create the file 0o600 from the start so the key is never readable
-        # by other users, even briefly (#86).
+    # Unique temp name: a fixed name can be pre-planted (symlink) or raced
+    # by concurrent set_api_key calls writing the same temp file.
+    tmp = CREDENTIALS_PATH.with_name(f".credentials-{uuid.uuid4().hex}.tmp")
+    try:
+        if sys.platform == "win32":
+            tmp.write_text(body)
+            _restrict_permissions(tmp)
+        else:
+            # Create the file 0o600 from the start so the key is never readable
+            # by other users, even briefly (#86).
+            tmp.unlink(missing_ok=True)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(body)
+    except BaseException:
+        # Restriction/write failed: fail closed — never replace the real
+        # credentials file with an unrestricted (or partial) temp file.
         tmp.unlink(missing_ok=True)
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            fh.write(body)
-    tmp.replace(CREDENTIALS_PATH)
+        raise
+    try:
+        tmp.replace(CREDENTIALS_PATH)
+    except BaseException:
+        # A failed replace (target locked/read-only) must not orphan the
+        # plaintext-key temp file — unique names are never reused.
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _restrict_permissions(path: Path) -> None:
@@ -124,11 +173,22 @@ def _restrict_permissions(path: Path) -> None:
         import subprocess
 
         username = os.environ.get("USERNAME", "")
-        if username:
-            subprocess.run(
-                ["icacls", str(path), "/inheritance:r",
-                 "/grant:r", f"{username}:(R,W)"],
-                capture_output=True,
+        if not username:
+            # Fail closed: without a user to grant, the ACL cannot be
+            # restricted, so the save must not proceed unrestricted.
+            raise RuntimeError(
+                "USERNAME is not set; cannot restrict credentials file permissions."
             )
+        # timeout=15: a hung icacls must not hang the tool forever.
+        # check=True + propagation: launch failures, timeouts, and nonzero
+        # exits abort the save instead of reporting success on an
+        # unrestricted file (the caller cleans up the temp file).
+        subprocess.run(
+            ["icacls", str(path), "/inheritance:r",
+             "/grant:r", f"{username}:(R,W)"],
+            capture_output=True,
+            timeout=15,
+            check=True,
+        )
     else:
         os.chmod(path, 0o600)
