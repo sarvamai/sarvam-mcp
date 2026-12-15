@@ -6,13 +6,17 @@ so tool modules can stay short and focused on their endpoint shape.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
+import ipaddress
+import socket
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urljoin, urlparse, urlunsplit
 
 import httpx
 from fastmcp import Context
@@ -20,6 +24,91 @@ from fastmcp import Context
 from sarvam_mcp._registry import ServerContext
 
 MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MB
+
+# --- file_url download guardrails -------------------------------------------
+# file_url is caller-controlled, so downloads are restricted to public
+# http(s) endpoints: no embedded credentials, no non-standard ports, and
+# every host (initial URL and each redirect hop) must resolve only to
+# globally routable addresses. Blocks direct hits on cloud metadata
+# (169.254.169.254), loopback services, and RFC1918 hosts. Connections are
+# pinned to a validated IP (original hostname preserved via the Host
+# header and TLS SNI), so a hostname cannot rebind to an internal address
+# between validation and connect (DNS-rebinding TOCTOU).
+DOWNLOAD_TIMEOUT_SECONDS = 120.0  # overall deadline across all hops/chunks
+MAX_DOWNLOAD_REDIRECTS = 5
+_ALLOWED_DOWNLOAD_PORTS = frozenset({None, 80, 443, 8443})
+_BLOCKED_HOST_SUFFIXES = (".local", ".internal")
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+async def _resolve_host_ips(host: str, port: int) -> list[str]:
+    """Resolve ``host`` to IP strings. Separated so tests can patch DNS."""
+    loop = asyncio.get_running_loop()
+    infos = await asyncio.wait_for(
+        loop.getaddrinfo(host, port, type=socket.SOCK_STREAM), timeout=5.0
+    )
+    return [str(info[4][0]) for info in infos]
+
+
+async def _pinned_download_url(url: str) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Validate ``url`` and return ``(pinned_url, headers, extensions)``.
+
+    The pinned URL replaces the hostname with a validated public IP so the
+    connection cannot resolve a different (internal) address at connect
+    time; the original hostname is preserved in the Host header and, for
+    https, as the TLS ``sni_hostname`` extension.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"file_url must use http or https, got {parsed.scheme!r}.")
+    if parsed.username or parsed.password:
+        raise ValueError("file_url must not embed credentials.")
+    host = parsed.hostname
+    if not host:
+        raise ValueError("file_url is missing a host.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"file_url has an invalid port: {exc}") from exc
+    if port not in _ALLOWED_DOWNLOAD_PORTS:
+        raise ValueError(f"file_url port {port} is not allowed (use 80, 443 or 8443).")
+    lowered = host.lower()
+    if lowered == "localhost" or lowered.endswith(_BLOCKED_HOST_SUFFIXES):
+        raise ValueError(f"file_url host {host!r} is not a public host.")
+
+    try:
+        literal_ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None = (
+            ipaddress.ip_address(host)
+        )
+    except ValueError:
+        literal_ip = None
+    if literal_ip is not None:
+        ips = [literal_ip]
+    else:
+        dns_port = port or (443 if parsed.scheme == "https" else 80)
+        try:
+            resolved = await _resolve_host_ips(host, dns_port)
+        except (OSError, TimeoutError) as exc:
+            raise ValueError(f"Could not resolve file_url host {host!r}: {exc}") from exc
+        if not resolved:
+            raise ValueError(f"Could not resolve file_url host {host!r}.")
+        ips = [ipaddress.ip_address(ip) for ip in resolved]
+    for ip in ips:
+        if not ip.is_global:
+            raise ValueError(
+                f"file_url host {host!r} resolves to a non-public address ({ip}); "
+                "refusing to download from internal or loopback hosts."
+            )
+
+    chosen = ips[0]
+    pinned_netloc = f"[{chosen}]" if chosen.version == 6 else str(chosen)
+    if port is not None:
+        pinned_netloc = f"{pinned_netloc}:{port}"
+    pinned_url = urlunsplit((parsed.scheme, pinned_netloc, parsed.path, parsed.query, ""))
+    host_header_host = f"[{host}]" if ":" in host else host
+    host_header = f"{host_header_host}:{port}" if port is not None else host_header_host
+    extensions = {"sni_hostname": host} if parsed.scheme == "https" else {}
+    return pinned_url, {"Host": host_header}, extensions
 
 
 @asynccontextmanager
@@ -61,6 +150,32 @@ async def resolve_file_input(
     try:
         try:
             if file_base64 is not None:
+                # Cheap size estimate first, so an oversized payload is
+                # rejected before allocating the decoded bytes only to
+                # throw them away. Bound the encoded length before looking
+                # at padding: excess trailing '=' must not shrink the
+                # estimate (some Python versions decode past it).
+                max_encoded_len = 4 * ((max_bytes + 2) // 3)
+                if len(file_base64) > max_encoded_len:
+                    raise ValueError(
+                        f"file_base64 is too large: encoded length "
+                        f"{len(file_base64)} exceeds the maximum for a "
+                        f"{max_bytes} byte file ({max_encoded_len})."
+                    )
+                # For well-formed lengths the decoded size is exact:
+                # 3 bytes per 4 chars, minus '=' padding. (Malformed
+                # lengths fall back to an upper bound; strict decoding
+                # below rejects them properly.)
+                if len(file_base64) % 4 == 0:
+                    padding = len(file_base64) - len(file_base64.rstrip("="))
+                    estimated_bytes = (len(file_base64) // 4) * 3 - padding
+                else:
+                    estimated_bytes = (len(file_base64) * 3 + 3) // 4
+                if estimated_bytes > max_bytes:
+                    raise ValueError(
+                        f"file_base64 is too large: ~{estimated_bytes} decoded bytes, "
+                        f"exceeds {max_bytes} byte limit."
+                    )
                 try:
                     # validate=True rejects characters outside the base64
                     # alphabet instead of silently dropping them (#80).
@@ -76,17 +191,43 @@ async def resolve_file_input(
                 tmp.write(data)
             else:
                 assert file_url is not None
-                async with (
-                    httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client,
-                    client.stream("GET", file_url) as resp,
-                ):
-                    resp.raise_for_status()
-                    downloaded = 0
-                    async for chunk in resp.aiter_bytes(chunk_size=65536):
-                        downloaded += len(chunk)
-                        if downloaded > max_bytes:
-                            raise ValueError(f"Downloaded file exceeds {max_bytes} byte limit.")
-                        tmp.write(chunk)
+                # asyncio.timeout (not a between-chunks check) so the overall
+                # deadline also covers DNS, redirects, and a server that
+                # stalls mid-body without yielding a chunk.
+                async with asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS):
+                    current_url = file_url
+                    async with httpx.AsyncClient(
+                        timeout=httpx.Timeout(120.0), follow_redirects=False
+                    ) as client:
+                        for hop in range(MAX_DOWNLOAD_REDIRECTS + 1):
+                            # Validate + pin every hop: a public URL must not
+                            # be able to bounce the download to an internal
+                            # address, nor rebind DNS at connect time.
+                            pinned_url, headers, extensions = await _pinned_download_url(
+                                current_url
+                            )
+                            async with client.stream(
+                                "GET", pinned_url, headers=headers, extensions=extensions
+                            ) as resp:
+                                if resp.status_code in _REDIRECT_STATUSES:
+                                    location = resp.headers.get("location")
+                                    if not location or hop == MAX_DOWNLOAD_REDIRECTS:
+                                        raise ValueError(
+                                            f"file_url redirected too many times or "
+                                            f"without a Location header ({resp.status_code})."
+                                        )
+                                    current_url = urljoin(current_url, location)
+                                    continue
+                                resp.raise_for_status()
+                                downloaded = 0
+                                async for chunk in resp.aiter_bytes(chunk_size=65536):
+                                    downloaded += len(chunk)
+                                    if downloaded > max_bytes:
+                                        raise ValueError(
+                                            f"Downloaded file exceeds {max_bytes} byte limit."
+                                        )
+                                    tmp.write(chunk)
+                                break
         finally:
             # Always release the handle before unlink: an open handle makes
             # unlink raise PermissionError on Windows and leaks the fd
