@@ -174,14 +174,15 @@ def register(mcp: FastMCP) -> None:
                     export_id = triggered.get("export_id")
                     query = f"export_id={export_id}" if export_id else f"lang={lang}"
                     exported: dict[str, Any] = {}
-                    for _ in range(6):
+                    for _attempt in range(6):
                         exported, call = await sc.client.get_json(
                             f"{DOC_TRANSLATE_BASE}/{job_id}/export/status?{query}"
                         )
                         metrics.merge(call)
                         if exported.get("export_state") in {"Completed", "Failed"}:
                             break
-                        await asyncio.sleep(5)
+                        if _attempt < 5:  # no pointless sleep after the last poll
+                            await asyncio.sleep(5)
                     downloads[lang] = {
                         "export_state": exported.get("export_state"),
                         "download_url": exported.get("download_url"),

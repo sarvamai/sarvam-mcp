@@ -677,10 +677,11 @@ async def _poll_job(ctx: Context, sc: Any, job_id: str, metrics: Any) -> dict[st
             return status
         if (attempt + 1) % 4 == 0:
             await ctx.report_progress(attempt + 1, MAX_POLL_ATTEMPTS)
-        await asyncio.sleep(POLL_INTERVAL_SECONDS)
+        if attempt < MAX_POLL_ATTEMPTS - 1:
+            await asyncio.sleep(POLL_INTERVAL_SECONDS)
     raise TimeoutError(
         f"Document AI job {job_id} did not finish within "
-        f"{MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS}s. "
+        f"{(MAX_POLL_ATTEMPTS - 1) * POLL_INTERVAL_SECONDS}s. "
         "Poll with sarvam_tools_vision_job_status."
     )
 

@@ -24,8 +24,11 @@ STT_REALTIME_PATH = "/speech-to-text-realtime/ws"
 STT_JOB_UPLOAD = f"{STT_JOB_BASE}/upload-files"
 STT_JOB_DOWNLOAD = f"{STT_JOB_BASE}/download-files"
 
-MAX_POLL_ATTEMPTS = 90
-POLL_INTERVAL_SECONDS = 2
+# 5s polling = 12 req/min, inside the PAYG stt_batch bucket (20/min in
+# code/_data RATE_LIMITS; the SDK default is also 5s). The previous 2s
+# interval (30/min) exceeded the bucket and 429'd against our own limiter.
+MAX_POLL_ATTEMPTS = 60
+POLL_INTERVAL_SECONDS = 5
 
 SttModel = Literal["saaras:v4", "saaras:v3"]
 
@@ -334,14 +337,17 @@ def register(mcp: FastMCP) -> None:
                         break
                     if (attempt + 1) % 5 == 0:
                         await ctx.report_progress(attempt + 1, MAX_POLL_ATTEMPTS)
-                    await asyncio.sleep(POLL_INTERVAL_SECONDS)
+                    if attempt < MAX_POLL_ATTEMPTS - 1:
+                        await asyncio.sleep(POLL_INTERVAL_SECONDS)
                 else:
                     return {
                         "job_id": job_id,
                         "job_state": status_resp.get("job_state", "timeout"),
                         "error": (
                             f"Job did not complete within "
-                            f"{MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS}s. "
+                            # Elapsed at the last poll: first check is immediate
+                            # and there is no sleep after the final attempt.
+                            f"{(MAX_POLL_ATTEMPTS - 1) * POLL_INTERVAL_SECONDS}s. "
                             f"Poll manually with sarvam_tools_stt_batch_status."
                         ),
                         "observability": metrics.to_response_block(),
