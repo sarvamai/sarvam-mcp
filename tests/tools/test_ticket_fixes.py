@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from sarvam_mcp.audio.sinks import FileSink
+from sarvam_mcp.tools import _common
 from sarvam_mcp.tools._common import resolve_file_input
 from sarvam_mcp.workflows import localize, recall
 from tests.tools.conftest import call_tool
@@ -74,7 +75,13 @@ async def test_download_failure_closes_handle_and_cleans_up(monkeypatch, httpx_m
         return f
 
     monkeypatch.setattr(tempfile, "NamedTemporaryFile", spy)
-    httpx_mock.add_response(url="https://example.com/a.wav", status_code=404)
+
+    async def _public(host, port):
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(_common, "_resolve_host_ips", _public)
+    # Downloads are pinned to the validated IP, so the mock matches the IP URL.
+    httpx_mock.add_response(url="https://93.184.216.34/a.wav", status_code=404)
     with pytest.raises(httpx.HTTPStatusError):
         async with resolve_file_input(file_url="https://example.com/a.wav", filename="a.wav"):
             pass
