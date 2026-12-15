@@ -177,3 +177,47 @@ def test_windows_acl_launch_failure_aborts_save(tmp_path, monkeypatch):
         auth._save_key("sk_valid-KEY_123")
     assert not auth.CREDENTIALS_PATH.exists()
     assert list(auth.CREDENTIALS_PATH.parent.glob(".credentials-*.tmp")) == []
+
+
+async def test_set_api_key_save_failure_is_structured_and_not_applied(make_server, monkeypatch):
+    adopted = []
+    monkeypatch.setattr(auth, "set_auth", lambda provider: adopted.append(provider))
+
+    def boom(_key):
+        raise OSError("icacls timed out")
+
+    monkeypatch.setattr(auth, "_save_key", boom)
+    out = await call_tool(
+        make_server(auth), "sarvam_tools_set_api_key", api_key="sk_valid-KEY_123"
+    )
+    assert out["status"] == "save_failed"
+    assert "HAS NOT been applied" in out["message"] or "NOT been applied" in out["message"]
+    assert adopted == []  # session key unchanged when the save fails
+
+
+async def test_upgrade_in_progress_has_distinct_status(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        update,
+        "_run_upgrade_guarded",
+        lambda: (False, update.UPGRADE_IN_PROGRESS_MESSAGE),
+    )
+
+    @asynccontextmanager
+    async def lifespan(_server: FastMCP) -> AsyncIterator[ServerContext]:
+        client = SarvamClient("https://api.sarvam.ai")
+        try:
+            yield ServerContext(
+                config=Config(base_path=tmp_path),
+                client=client,
+                audio_sink=build_sink("files", tmp_path),
+                update_info=UpdateInfo(current="0.3.2", latest="0.3.3", update_available=True),
+            )
+        finally:
+            await client.aclose()
+
+    server = FastMCP("test", lifespan=lifespan)
+    update.register(server)
+    async with Client(server) as client:
+        result = await client.call_tool("sarvam_tools_upgrade", {"confirm_upgrade": True})
+    assert result.data["status"] == "upgrade_in_progress"
+    assert "Do not start another installer" in result.data["message"]

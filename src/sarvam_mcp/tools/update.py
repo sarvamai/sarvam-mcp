@@ -70,10 +70,16 @@ def _run_upgrade() -> tuple[bool, str]:
 _UPGRADE_LOCK = threading.Lock()
 
 
+UPGRADE_IN_PROGRESS_MESSAGE = (
+    "An upgrade is already in progress; wait for it to finish, then "
+    "restart the MCP server. Do not start another installer meanwhile."
+)
+
+
 def _run_upgrade_guarded() -> tuple[bool, str]:
     """Run the upgrade unless one is already running in another thread."""
     if not _UPGRADE_LOCK.acquire(blocking=False):
-        return False, "An upgrade is already in progress; wait for it to finish."
+        return False, UPGRADE_IN_PROGRESS_MESSAGE
     try:
         return _run_upgrade()
     finally:
@@ -183,6 +189,17 @@ def register(mcp: FastMCP) -> None:
         # inline freezes the event loop (all other tool calls stall). The
         # guarded wrapper serializes concurrent confirmed upgrades.
         success, output = await asyncio.to_thread(_run_upgrade_guarded)
+
+        if output == UPGRADE_IN_PROGRESS_MESSAGE:
+            # Distinct status: the manual-install instructions in
+            # upgrade_failed would start a second installer — the very
+            # overlap the lock exists to prevent.
+            return {
+                "status": "upgrade_in_progress",
+                "current_version": info.current,
+                "latest_version": info.latest,
+                "message": output,
+            }
 
         if success:
             return {

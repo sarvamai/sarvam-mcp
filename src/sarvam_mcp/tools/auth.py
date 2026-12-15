@@ -8,6 +8,7 @@ future sessions.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -79,8 +80,24 @@ def register(mcp: FastMCP) -> None:
                 ),
             }
 
+        # Save first, then adopt in-memory: if the save fails (ACL/timeout/
+        # IO), the session must not silently run on a key that will be lost
+        # at restart, and the caller gets a structured failure to act on.
+        try:
+            _save_key(key)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            return {
+                "status": "save_failed",
+                "message": (
+                    "Your key was validated but could not be saved to "
+                    "~/.sarvam/credentials; it has NOT been applied to this "
+                    f"session. Error: {exc}\n\n"
+                    "Workaround: set the SARVAM_API_KEY environment variable "
+                    "for your MCP client config instead, or fix the error "
+                    "above and call this tool again."
+                ),
+            }
         set_auth(StaticKeyProvider(key))
-        _save_key(key)
 
         await ctx.info("API key saved to ~/.sarvam/credentials")
 
@@ -140,7 +157,13 @@ def _save_key(api_key: str) -> None:
         # credentials file with an unrestricted (or partial) temp file.
         tmp.unlink(missing_ok=True)
         raise
-    tmp.replace(CREDENTIALS_PATH)
+    try:
+        tmp.replace(CREDENTIALS_PATH)
+    except BaseException:
+        # A failed replace (target locked/read-only) must not orphan the
+        # plaintext-key temp file — unique names are never reused.
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _restrict_permissions(path: Path) -> None:
