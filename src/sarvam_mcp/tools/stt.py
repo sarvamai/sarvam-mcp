@@ -16,7 +16,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import LanguageCode, ready_ctx, resolve_file_input
+from sarvam_mcp.tools._common import LanguageCode, quote_path_segment, ready_ctx, resolve_file_input
 
 STT_PATH = "/speech-to-text"
 STT_JOB_BASE = "/speech-to-text/job/v1"
@@ -315,7 +315,7 @@ def register(mcp: FastMCP) -> None:
                 # Step 4: Start the job
                 await ctx.info("Starting batch processing…")
                 start_resp, call = await sc.client.post_json(
-                    f"{STT_JOB_BASE}/{job_id}/start",
+                    f"{STT_JOB_BASE}/{quote_path_segment(job_id)}/start",
                     json_body={"job_id": job_id, "job_parameters": job_params},
                 )
                 metrics.merge(call)
@@ -326,7 +326,7 @@ def register(mcp: FastMCP) -> None:
                 status_resp: dict[str, Any] = {}
                 for attempt in range(MAX_POLL_ATTEMPTS):
                     status_resp, call = await sc.client.get_json(
-                        f"{STT_JOB_BASE}/{job_id}/status"
+                        f"{STT_JOB_BASE}/{quote_path_segment(job_id)}/status"
                     )
                     metrics.merge(call)
                     job_state = status_resp.get("job_state", "")
@@ -389,7 +389,7 @@ def register(mcp: FastMCP) -> None:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
             payload, call = await sc.client.get_json(
-                f"{STT_JOB_BASE}/{job_id}/status"
+                f"{STT_JOB_BASE}/{quote_path_segment(job_id)}/status"
             )
             metrics.merge(call)
 

@@ -19,7 +19,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx
 from sarvam_mcp.tools._uploads import presigned_put_headers
 from sarvam_mcp.tools.vision import _guess_doc_mime
 
@@ -140,7 +140,7 @@ def register(mcp: FastMCP) -> None:
                 headers=presigned_put_headers(_media_mime(path), azure=True),
             )
             started, call = await sc.client.post_json(
-                f"{DUBBING_BASE}/{job_id}/start", json_body={}
+                f"{DUBBING_BASE}/{quote_path_segment(job_id)}/start", json_body={}
             )
             metrics.merge(call)
 
@@ -168,10 +168,10 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            live, call = await sc.client.get_json(f"{DUBBING_BASE}/{job_id}/live-status")
+            live, call = await sc.client.get_json(f"{DUBBING_BASE}/{quote_path_segment(job_id)}/live-status")
             metrics.merge(call)
             exports, call = await sc.client.get_json(
-                f"{DUBBING_BASE}/{job_id}/export-status",
+                f"{DUBBING_BASE}/{quote_path_segment(job_id)}/export-status",
                 params={"limit": 100},
             )
             metrics.merge(call)

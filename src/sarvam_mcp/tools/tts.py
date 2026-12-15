@@ -7,6 +7,7 @@ import base64
 import time
 import uuid
 from typing import Any, Literal
+from urllib.parse import urlencode
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
@@ -247,7 +248,7 @@ def register(mcp: FastMCP) -> None:
         speaker = resolve_tts_speaker(model, speaker)
         ws_url = (
             f"{sc.config.base_url.replace('http', 'ws', 1)}{TTS_STREAM_PATH}"
-            f"?model={model}&send_completion_event=true"
+            f"?{urlencode({'model': model, 'send_completion_event': 'true'})}"
         )
         settings: dict[str, Any] = {
             "speech_sample_rate": speech_sample_rate,

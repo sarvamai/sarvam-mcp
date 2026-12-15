@@ -22,7 +22,7 @@ from fastmcp import Context, FastMCP
 from pydantic import Field
 
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._common import ready_ctx, resolve_file_input
+from sarvam_mcp.tools._common import quote_path_segment, ready_ctx, resolve_file_input
 
 DOC_AI_ROOT = "/doc-ai/v1"
 DOC_AI_BASE = f"{DOC_AI_ROOT}/job"
@@ -115,7 +115,7 @@ def register(mcp: FastMCP) -> None:
                 download = None
                 if str(status.get("status", "")).lower() in {"completed", "partially_completed"}:
                     download, call = await sc.client.get_json(
-                        f"{DOC_AI_BASE}/{job_id}/download-url"
+                        f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/download-url"
                     )
                     metrics.merge(call)
 
@@ -221,13 +221,13 @@ def register(mcp: FastMCP) -> None:
                     "partially_completed",
                 }:
                     results, call = await sc.client.get_json(
-                        f"{DOC_AI_BASE}/{job_id}/results"
+                        f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/results"
                     )
                     metrics.merge(call)
                     if output_format != "json":
                         # /results is always JSON; the CSV/XLSX file itself is a download.
                         download, call = await sc.client.get_json(
-                            f"{DOC_AI_BASE}/{job_id}/download-url"
+                            f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/download-url"
                         )
                         metrics.merge(call)
 
@@ -549,7 +549,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            status, call = await sc.client.get_json(f"{DOC_AI_BASE}/{job_id}/status")
+            status, call = await sc.client.get_json(f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/status")
             metrics.merge(call)
         return {
             "job_id": job_id,
@@ -598,7 +598,7 @@ async def _run_results_job(
             results = None
             if str(status.get("status", "")).lower() in {"completed", "partially_completed"}:
                 results, call = await sc.client.get_json(
-                    f"{DOC_AI_BASE}/{job_id}/results",
+                    f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/results",
                     params={"include": "details"} if include_details else None,
                 )
                 metrics.merge(call)
@@ -620,7 +620,7 @@ async def _run_document_ref_job(
         results = None
         if str(status.get("status", "")).lower() in {"completed", "partially_completed"}:
             results, call = await sc.client.get_json(
-                f"{DOC_AI_BASE}/{job_id}/results",
+                f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/results",
                 params={"include": "details"} if include_details else None,
             )
             metrics.merge(call)
@@ -670,7 +670,7 @@ def _job_error(status: dict[str, Any]) -> dict[str, Any]:
 async def _poll_job(ctx: Context, sc: Any, job_id: str, metrics: Any) -> dict[str, Any]:
     status: dict[str, Any] = {}
     for attempt in range(MAX_POLL_ATTEMPTS):
-        status, call = await sc.client.get_json(f"{DOC_AI_BASE}/{job_id}/status")
+        status, call = await sc.client.get_json(f"{DOC_AI_BASE}/{quote_path_segment(job_id)}/status")
         metrics.merge(call)
         state = str(status.get("status", "")).lower()
         if state in TERMINAL:

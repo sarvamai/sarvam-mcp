@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from fastmcp import Context
@@ -20,6 +21,22 @@ from fastmcp import Context
 from sarvam_mcp._registry import ServerContext
 
 MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MB
+
+
+def quote_path_segment(value: str) -> str:
+    """Percent-encode one URL path segment (IDs interpolated into API paths).
+
+    Tool arguments are caller-controlled; without this, an ID like
+    ``../../admin?x=1`` could traverse to a different authenticated
+    endpoint. Normal IDs (alphanumerics, ``-``, ``_``) pass through
+    unchanged. Exact ``.``/``..`` segments are rejected: `quote` never
+    encodes dots, and httpx normalizes dot-segments away
+    (``/v2/models/..`` → ``/v2``), which would escape the resource path.
+    """
+    text = str(value)
+    if text in ("", ".", ".."):
+        raise ValueError(f"Invalid ID {text!r}: not a usable path segment.")
+    return quote(text, safe="")
 
 
 @asynccontextmanager
