@@ -113,3 +113,67 @@ async def test_upgrade_does_not_block_event_loop(tmp_path, monkeypatch):
     # 0.6s of subprocess work at a 50ms tick should advance ~12 ticks;
     # a blocked loop would advance 0-1.
     assert ticks >= 8, f"event loop stalled during upgrade (only {ticks} ticks)"
+
+
+def test_concurrent_upgrade_is_serialized(monkeypatch):
+    import threading
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def fake_upgrade():
+        entered.set()
+        assert release.wait(timeout=10)
+        return True, "done"
+
+    monkeypatch.setattr(update, "_run_upgrade", fake_upgrade)
+    results: list[tuple[bool, str]] = []
+    worker = threading.Thread(target=lambda: results.append(update._run_upgrade_guarded()))
+    worker.start()
+    try:
+        assert entered.wait(timeout=5)
+        ok, output = update._run_upgrade_guarded()
+        assert ok is False
+        assert "already in progress" in output
+    finally:
+        release.set()
+        worker.join(timeout=5)
+    assert results == [(True, "done")]
+    # Lock is free again after the worker finishes.
+    assert update._run_upgrade_guarded()[0] is True
+
+
+def test_windows_acl_failure_aborts_save_and_cleans_up(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    monkeypatch.setattr(auth, "CREDENTIALS_PATH", tmp_path / ".sarvam" / "credentials")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("USERNAME", "someone")
+
+    def boom(*a, **kw):
+        raise subprocess.CalledProcessError(5, "icacls")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    with pytest.raises(subprocess.CalledProcessError):
+        auth._save_key("sk_valid-KEY_123")
+    assert not auth.CREDENTIALS_PATH.exists()
+    assert list(auth.CREDENTIALS_PATH.parent.glob(".credentials-*.tmp")) == []
+
+
+def test_windows_acl_launch_failure_aborts_save(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    monkeypatch.setattr(auth, "CREDENTIALS_PATH", tmp_path / ".sarvam" / "credentials")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("USERNAME", "someone")
+
+    def boom(*a, **kw):
+        raise OSError("icacls not found")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    with pytest.raises(OSError, match="icacls not found"):
+        auth._save_key("sk_valid-KEY_123")
+    assert not auth.CREDENTIALS_PATH.exists()
+    assert list(auth.CREDENTIALS_PATH.parent.glob(".credentials-*.tmp")) == []

@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import sys
 import uuid
-from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -125,16 +124,22 @@ def _save_key(api_key: str) -> None:
     # Unique temp name: a fixed name can be pre-planted (symlink) or raced
     # by concurrent set_api_key calls writing the same temp file.
     tmp = CREDENTIALS_PATH.with_name(f".credentials-{uuid.uuid4().hex}.tmp")
-    if sys.platform == "win32":
-        tmp.write_text(body)
-        _restrict_permissions(tmp)
-    else:
-        # Create the file 0o600 from the start so the key is never readable
-        # by other users, even briefly (#86).
+    try:
+        if sys.platform == "win32":
+            tmp.write_text(body)
+            _restrict_permissions(tmp)
+        else:
+            # Create the file 0o600 from the start so the key is never readable
+            # by other users, even briefly (#86).
+            tmp.unlink(missing_ok=True)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(body)
+    except BaseException:
+        # Restriction/write failed: fail closed — never replace the real
+        # credentials file with an unrestricted (or partial) temp file.
         tmp.unlink(missing_ok=True)
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            fh.write(body)
+        raise
     tmp.replace(CREDENTIALS_PATH)
 
 
@@ -145,14 +150,22 @@ def _restrict_permissions(path: Path) -> None:
         import subprocess
 
         username = os.environ.get("USERNAME", "")
-        if username:
-            # timeout=15: a hung icacls must not hang the tool forever.
-            with suppress(OSError, subprocess.SubprocessError):
-                subprocess.run(
-                    ["icacls", str(path), "/inheritance:r",
-                     "/grant:r", f"{username}:(R,W)"],
-                    capture_output=True,
-                    timeout=15,
-                )
+        if not username:
+            # Fail closed: without a user to grant, the ACL cannot be
+            # restricted, so the save must not proceed unrestricted.
+            raise RuntimeError(
+                "USERNAME is not set; cannot restrict credentials file permissions."
+            )
+        # timeout=15: a hung icacls must not hang the tool forever.
+        # check=True + propagation: launch failures, timeouts, and nonzero
+        # exits abort the save instead of reporting success on an
+        # unrestricted file (the caller cleans up the temp file).
+        subprocess.run(
+            ["icacls", str(path), "/inheritance:r",
+             "/grant:r", f"{username}:(R,W)"],
+            capture_output=True,
+            timeout=15,
+            check=True,
+        )
     else:
         os.chmod(path, 0o600)

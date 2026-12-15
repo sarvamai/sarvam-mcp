@@ -12,6 +12,7 @@ import asyncio
 import logging
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -60,6 +61,23 @@ def _run_upgrade() -> tuple[bool, str]:
     if shutil.which("uv") and _is_uvx_install():
         return _upgrade_uvx()
     return _upgrade_pip()
+
+
+# Held by the worker thread itself (not the awaiting coroutine): cancelling
+# a `confirm_upgrade` call cannot stop an already-running installer, so the
+# lock must stay held until the worker actually finishes — otherwise a
+# retry could run a second installer against the same environment.
+_UPGRADE_LOCK = threading.Lock()
+
+
+def _run_upgrade_guarded() -> tuple[bool, str]:
+    """Run the upgrade unless one is already running in another thread."""
+    if not _UPGRADE_LOCK.acquire(blocking=False):
+        return False, "An upgrade is already in progress; wait for it to finish."
+    try:
+        return _run_upgrade()
+    finally:
+        _UPGRADE_LOCK.release()
 
 
 def _is_uvx_install() -> bool:
@@ -162,8 +180,9 @@ def register(mcp: FastMCP) -> None:
 
         await ctx.info(f"Upgrading sarvam-mcp to v{info.latest} ...")
         # _run_upgrade blocks for up to 120s in subprocess.run; running it
-        # inline freezes the event loop (all other tool calls stall).
-        success, output = await asyncio.to_thread(_run_upgrade)
+        # inline freezes the event loop (all other tool calls stall). The
+        # guarded wrapper serializes concurrent confirmed upgrades.
+        success, output = await asyncio.to_thread(_run_upgrade_guarded)
 
         if success:
             return {
