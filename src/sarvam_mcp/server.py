@@ -11,7 +11,7 @@ from fastmcp import FastMCP
 from fastmcp.server.middleware import Middleware
 
 from sarvam_mcp._registry import ServerContext
-from sarvam_mcp.analytics import track_tool_use
+from sarvam_mcp.analytics import aclose_analytics_client, track_tool_use
 from sarvam_mcp.audio import build_sink
 from sarvam_mcp.auth import StaticKeyProvider, set_auth
 from sarvam_mcp.config import Config
@@ -72,6 +72,7 @@ async def _lifespan(_server: FastMCP) -> AsyncIterator[ServerContext]:
     try:
         yield ctx
     finally:
+        await aclose_analytics_client()
         await client.aclose()
 
 
