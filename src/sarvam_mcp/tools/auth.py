@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 import sys
+import uuid
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +67,19 @@ def register(mcp: FastMCP) -> None:
                 ),
             }
 
+        # The key lands in a line-based credentials file: whitespace or
+        # control characters (above all '\n') would inject extra lines —
+        # a second api_key= line wins on read, silently replacing the key.
+        if len(key) > 1024 or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in key):
+            return {
+                "status": "invalid",
+                "message": (
+                    "That doesn't look like a valid Sarvam API key: keys are a "
+                    "single token with no whitespace. "
+                    f"Get yours at: {DASHBOARD_URL}"
+                ),
+            }
+
         set_auth(StaticKeyProvider(key))
         _save_key(key)
 
@@ -82,6 +97,10 @@ def register(mcp: FastMCP) -> None:
 
 def _save_key(api_key: str) -> None:
     """Save API key to ~/.sarvam/credentials, preserving other settings."""
+    # Defense in depth (the tool validates first): never write a key that
+    # could inject extra lines into the credentials file.
+    if not api_key or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in api_key):
+        raise ValueError("Invalid API key: keys are a single token with no whitespace.")
     CREDENTIALS_PATH.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform != "win32":
         os.chmod(CREDENTIALS_PATH.parent, 0o700)
@@ -103,7 +122,9 @@ def _save_key(api_key: str) -> None:
     for line in preserved:
         body += f"{line}\n"
 
-    tmp = CREDENTIALS_PATH.with_suffix(".tmp")
+    # Unique temp name: a fixed name can be pre-planted (symlink) or raced
+    # by concurrent set_api_key calls writing the same temp file.
+    tmp = CREDENTIALS_PATH.with_name(f".credentials-{uuid.uuid4().hex}.tmp")
     if sys.platform == "win32":
         tmp.write_text(body)
         _restrict_permissions(tmp)
@@ -125,10 +146,13 @@ def _restrict_permissions(path: Path) -> None:
 
         username = os.environ.get("USERNAME", "")
         if username:
-            subprocess.run(
-                ["icacls", str(path), "/inheritance:r",
-                 "/grant:r", f"{username}:(R,W)"],
-                capture_output=True,
-            )
+            # timeout=15: a hung icacls must not hang the tool forever.
+            with suppress(OSError, subprocess.SubprocessError):
+                subprocess.run(
+                    ["icacls", str(path), "/inheritance:r",
+                     "/grant:r", f"{username}:(R,W)"],
+                    capture_output=True,
+                    timeout=15,
+                )
     else:
         os.chmod(path, 0o600)

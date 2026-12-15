@@ -8,6 +8,7 @@ without a second network call.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import subprocess
 import sys
@@ -160,7 +161,9 @@ def register(mcp: FastMCP) -> None:
             }
 
         await ctx.info(f"Upgrading sarvam-mcp to v{info.latest} ...")
-        success, output = _run_upgrade()
+        # _run_upgrade blocks for up to 120s in subprocess.run; running it
+        # inline freezes the event loop (all other tool calls stall).
+        success, output = await asyncio.to_thread(_run_upgrade)
 
         if success:
             return {
