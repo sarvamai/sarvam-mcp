@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from pathlib import Path
+from typing import Any, BinaryIO
 
 import httpx
 
@@ -30,6 +31,72 @@ from sarvam_mcp.observability import CallMetrics, metrics_from_response_headers
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 USER_AGENT = f"sarvam-mcp/{__version__}"
+
+
+_PUT_CHUNK_BYTES = 256 * 1024
+
+
+class _FileByteStream(httpx.AsyncByteStream):
+    """Async stream over a binary file, read in bounded chunks.
+
+    ``AsyncClient`` rejects raw sync file objects, so files are wrapped
+    instead of being read whole into memory by the caller.
+    """
+
+    def __init__(self, fileobj: BinaryIO) -> None:
+        self._fileobj = fileobj
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while chunk := self._fileobj.read(_PUT_CHUNK_BYTES):
+            yield chunk
+
+    async def aclose(self) -> None:
+        # Ownership stays with the caller / _put_content's closing().
+        return None
+
+
+@asynccontextmanager
+async def _put_content(
+    content: bytes | BinaryIO | Path,
+) -> AsyncIterator[tuple[bytes | httpx.AsyncByteStream, dict[str, str]]]:
+    """Yield ``(body, extra_headers)`` for a PUT without materializing files.
+
+    ``Path`` inputs are opened here (and closed after); caller-owned file
+    objects are streamed from their current position and not closed.
+    ``extra_headers`` carries an explicit ``Content-Length`` for seekable
+    files (presigned PUT endpoints expect one; chunked lengths from an
+    opaque async stream would not match the signed request).
+    """
+    fh: BinaryIO | None = None
+    owned = False
+    if isinstance(content, Path):
+        fh = content.open("rb")
+        owned = True
+    elif isinstance(content, (bytes, bytearray)):
+        yield bytes(content), {}
+        return
+    else:
+        fh = content
+    assert fh is not None
+    extra: dict[str, str] = {}
+    try:
+        size = fh.seek(0, 1)  # SEEK_CUR == 1: current position
+        remaining = _os_fstat_size(fh) - size
+        if remaining >= 0:
+            extra["Content-Length"] = str(remaining)
+    except (OSError, ValueError):
+        pass
+    try:
+        yield _FileByteStream(fh), extra
+    finally:
+        if owned:
+            fh.close()
+
+
+def _os_fstat_size(fh: BinaryIO) -> int:
+    import os
+
+    return os.fstat(fh.fileno()).st_size
 
 
 class SarvamClient:
@@ -124,15 +191,18 @@ class SarvamClient:
     async def put_blob(
         self,
         url: str,
-        content: bytes,
+        content: bytes | BinaryIO | Path,
         *,
         content_type: str = "application/octet-stream",
         extra_headers: dict[str, str] | None = None,
         timeout: float = 300.0,
     ) -> CallMetrics:
-        """PUT raw bytes to a presigned Azure Blob SAS URL.
+        """PUT content to a presigned Azure Blob SAS URL.
 
-        No Sarvam auth is injected — the SAS token is embedded in the URL.
+        ``content`` may be bytes, an open binary file, or a ``Path`` —
+        files are streamed from disk instead of being read into memory
+        (vision uploads reach 512 MiB). No Sarvam auth is injected — the
+        SAS token is embedded in the URL.
         """
         headers: dict[str, str] = {
             "x-ms-blob-type": "BlockBlob",
@@ -141,10 +211,12 @@ class SarvamClient:
         if extra_headers:
             headers.update(extra_headers)
 
-        async with httpx.AsyncClient(
+        async with _put_content(content) as (body, length_headers), httpx.AsyncClient(
             timeout=httpx.Timeout(timeout)
         ) as blob_client:
-            response = await blob_client.put(url, content=content, headers=headers)
+            response = await blob_client.put(
+                url, content=body, headers={**length_headers, **headers}
+            )
 
         metrics = CallMetrics()
         metrics.status_code = response.status_code
@@ -161,19 +233,23 @@ class SarvamClient:
     async def put_external(
         self,
         url: str,
-        content: bytes,
+        content: bytes | BinaryIO | Path,
         *,
         headers: Mapping[str, str],
     ) -> None:
-        """PUT bytes to a presigned storage URL. No Sarvam auth header.
+        """PUT content to a presigned storage URL. No Sarvam auth header.
 
         Document translation and dubbing return a short-lived Azure or GCS URL.
         Those hosts reject the ``api-subscription-key`` header, so this call
         uses a separate client. Callers choose Azure blob headers themselves.
+        ``content`` may be bytes, an open binary file, or a ``Path`` (streamed
+        from disk rather than read into memory first).
         """
         timeout = httpx.Timeout(300.0, connect=10.0)
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.put(url, content=content, headers=dict(headers))
+        async with _put_content(content) as (body, length_headers), httpx.AsyncClient(
+            timeout=timeout
+        ) as client:
+            response = await client.put(url, content=body, headers={**length_headers, **dict(headers)})
         if response.is_success:
             return
         raise SarvamAPIError(
