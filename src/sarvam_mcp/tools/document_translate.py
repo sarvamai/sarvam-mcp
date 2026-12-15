@@ -114,7 +114,7 @@ def register(mcp: FastMCP) -> None:
             await ctx.info(f"Uploading {path.name} for job {job_id}…")
             await sc.client.put_external(
                 upload_url,
-                path.read_bytes(),
+                path,  # streamed from disk by the client, not read into memory
                 headers=presigned_put_headers(_guess_doc_mime(path), azure=True),
             )
             started, call = await sc.client.post_json(

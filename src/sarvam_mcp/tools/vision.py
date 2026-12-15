@@ -653,7 +653,10 @@ async def _upload_large_file(ctx: Context, sc: Any, doc: Path, metrics: Any) -> 
         raise RuntimeError(f"Document AI upload slot asked for {method}; only PUT is supported.")
     # Send exactly the headers the slot returned (Content-Type when we set content_type).
     headers = {str(k): str(v) for k, v in (slot.get("headers") or {}).items()}
-    await sc.client.put_external(slot["url"], doc.read_bytes(), headers=headers)
+    # Streamed from disk: this path only runs for files over the 90 MiB
+    # direct-upload cap (up to the documented 512 MiB), which read_bytes()
+    # would have materialized whole in memory.
+    await sc.client.put_external(slot["url"], doc, headers=headers)
     return str(slot["upload_id"])
 
 
