@@ -20,17 +20,30 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 MAX_RETRY_AFTER_SECONDS = 20.0
 
 
+# Transport failures where the request definitely never reached the server,
+# so re-sending even a non-idempotent POST cannot duplicate work (e.g. a
+# second billed job). ConnectTimeout is NOT a ConnectError subclass.
+_SAFE_TO_RESEND = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
 async def retry_async(
     fn: Callable[[], Awaitable[T]],
     *,
     attempts: int = 3,
     base_delay: float = 0.4,
+    idempotent: bool = True,
 ) -> T:
     """Run ``fn`` with exponential backoff + jitter on transient failures.
 
     Retries on:
-    - ``httpx.TransportError`` (connection-level)
-    - ``httpx.HTTPStatusError`` with status in ``RETRYABLE_STATUS``
+    - ``httpx.HTTPStatusError`` with status in ``RETRYABLE_STATUS`` (an
+      explicit server response — 429 means rejected before processing)
+    - ``httpx.TransportError`` — but for non-idempotent operations (POSTs
+      that create billed jobs) only when the failure proves the request
+      never reached the server (connect/pool failures). Ambiguous
+      failures (read timeout, remote disconnect mid-request) are NOT
+      retried: the server may already have processed the first attempt,
+      and a blind re-send would duplicate the job and its billing.
 
     A numeric ``Retry-After`` header (capped at ``MAX_RETRY_AFTER_SECONDS``) is
     honoured when it asks for a longer wait than the backoff.
@@ -49,6 +62,8 @@ async def retry_async(
             retry_after = _retry_after_seconds(exc.response.headers.get("retry-after"))
         except httpx.TransportError as exc:
             if attempt == attempts - 1:
+                raise
+            if not idempotent and not isinstance(exc, _SAFE_TO_RESEND):
                 raise
             last_exc = exc
         delay = base_delay * (2**attempt) + random.uniform(0, 0.2)

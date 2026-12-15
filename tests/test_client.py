@@ -230,11 +230,46 @@ async def test_transport_error_maps_to_connection_error(client, httpx_mock):
     assert len(httpx_mock.get_requests()) == 3
 
 
-async def test_connection_error_is_a_sarvam_api_error(client, httpx_mock):
-    # Subclass of SarvamAPIError so existing `except SarvamAPIError` handlers
-    # keep catching network failures.
+async def test_post_read_timeout_is_not_retried(client, httpx_mock, sleeps):
+    # Ambiguous failure: the server may already have created (and billed)
+    # the job. Re-sending must not happen for POSTs.
+    httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
+    with pytest.raises(SarvamConnectionError):
+        await client.post_json("/translate", json_body={"input": "x"})
+    assert len(httpx_mock.get_requests()) == 1
+    assert sleeps == []
+
+
+async def test_post_connect_timeout_is_retried(client, httpx_mock, sleeps):
+    # ConnectTimeout means no connection was made: safe to re-send a POST.
+    for _ in range(3):
+        httpx_mock.add_exception(httpx.ConnectTimeout("connect timed out"))
+    with pytest.raises(SarvamConnectionError):
+        await client.post_json("/translate", json_body={"input": "x"})
+    assert len(httpx_mock.get_requests()) == 3
+
+
+async def test_post_remote_disconnect_is_not_retried(client, httpx_mock, sleeps):
+    httpx_mock.add_exception(httpx.RemoteProtocolError("server disconnected"))
+    with pytest.raises(SarvamConnectionError):
+        await client.post_json("/translate", json_body={"input": "x"})
+    assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_get_read_timeout_is_retried(client, httpx_mock, sleeps):
+    # Idempotent methods keep the full transport-retry behaviour.
     for _ in range(3):
         httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
+    with pytest.raises(SarvamConnectionError):
+        await client.get_json("/models")
+    assert len(httpx_mock.get_requests()) == 3
+
+
+async def test_connection_error_is_a_sarvam_api_error(client, httpx_mock):
+    # Subclass of SarvamAPIError so existing `except SarvamAPIError` handlers
+    # keep catching network failures. (A single ReadTimeout is registered:
+    # ambiguous POST failures are no longer retried — see the test above.)
+    httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
 
     with pytest.raises(SarvamAPIError):
         await client.post_json("/translate", json_body={"input": "x"})

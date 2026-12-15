@@ -240,7 +240,9 @@ class SarvamClient:
             return resp
 
         try:
-            response = await retry_async(send)
+            # POSTs create billed jobs and have no idempotency key upstream:
+            # an ambiguous transport failure must not silently re-submit.
+            response = await retry_async(send, idempotent=method.upper() != "POST")
         except httpx.HTTPStatusError as exc:
             # Retries exhausted — fall through to typed error mapping below.
             response = exc.response
