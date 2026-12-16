@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import stat
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, get_args
@@ -62,9 +65,8 @@ def register(mcp: FastMCP) -> None:
         output_path: str | None = Field(
             default=None,
             description=(
-                "Explicit destination, which may replace an existing file. "
-                "By default, writes a new sibling file with the target language suffix "
-                "and fails if that destination already exists."
+                "Destination for a new file. Defaults to a sibling with the target language suffix. "
+                "The source file and symbolic links cannot be replaced."
             ),
         ),
         model: str = Field(
@@ -78,11 +80,17 @@ def register(mcp: FastMCP) -> None:
             description="Hard cap on values translated per call.",
         ),
         requests_per_minute: int | None = Field(
-            default=None, ge=1, le=4000,
+            default=None,
+            ge=1,
+            le=4000,
             description=(
                 "Pace /translate calls to stay under your plan's limit (e.g. 60 on Pay-as-you-go). "
                 "Omit to send as fast as responses come back."
             ),
+        ),
+        overwrite: bool = Field(
+            default=False,
+            description="Allow replacing an existing regular file only with an explicit output_path.",
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
@@ -93,8 +101,11 @@ def register(mcp: FastMCP) -> None:
         out_path = (
             Path(output_path).expanduser() if output_path else _default_output_path(src, target_language_code)
         )
-        if not output_path and (out_path.exists() or out_path.is_symlink()):
-            raise FileExistsError(f"Default output already exists: {out_path}. Specify output_path.")
+        if overwrite and not output_path:
+            raise ValueError("overwrite=True requires an explicit output_path.")
+        original = _check_destination(src, out_path, overwrite)
+        if output_path and not out_path.parent.resolve().is_relative_to(src.resolve().parent):
+            await ctx.warning(f"Writing outside the source directory: {out_path}")
 
         pace = _Pacer(requests_per_minute)
         failure: SarvamAPIError | None = None
@@ -176,9 +187,7 @@ def register(mcp: FastMCP) -> None:
                     count += 1
                 output = "\n".join(out_lines) + "\n"
 
-            # A destination may appear while the translation calls are running.
-            with out_path.open("w" if output_path else "x") as output_file:
-                output_file.write(output)
+            _write_output(out_path, output, original)
 
         partial: dict[str, Any] = {}
         if failure is not None:
@@ -189,7 +198,8 @@ def register(mcp: FastMCP) -> None:
                 "next_steps": (
                     "The output file holds the strings translated so far; the rest are still in the "
                     "source language. Once the limit refills, run again on the source file with "
-                    "requests_per_minute set (e.g. 60 on Pay-as-you-go)."
+                    "requests_per_minute set (e.g. 60 on Pay-as-you-go). Choose a new output_path "
+                    "or explicitly set output_path and overwrite=True to replace the partial file."
                 ),
             }
         return {
@@ -221,6 +231,48 @@ class _Pacer:
         if delay > 0:
             await asyncio.sleep(delay)
         self.last = time.monotonic()
+
+
+def _check_destination(src: Path, dst: Path, overwrite: bool) -> os.stat_result | None:
+    try:
+        original = dst.lstat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(original.st_mode):
+        raise ValueError("Cannot replace a symbolic link. Choose another output_path.")
+    if not stat.S_ISREG(original.st_mode):
+        raise ValueError("Choose a regular file for output_path.")
+    if os.path.samestat(original, src.stat()):
+        raise ValueError("Output already exists and is the source file. Choose another output_path.")
+    if not overwrite:
+        raise FileExistsError(
+            f"Output already exists: {dst}. Choose another output_path or set an explicit "
+            "output_path and overwrite=True."
+        )
+    return original
+
+
+def _write_output(dst: Path, output: str, original: os.stat_result | None) -> None:
+    if original is None:
+        # Do not clobber a file created while the translation calls were running.
+        with dst.open("x") as f:
+            f.write(output)
+        return
+
+    # Replace the directory entry without ever opening the old destination for writing.
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=dst.parent, delete=False) as temp:
+            temp_path = Path(temp.name)
+            temp.write(output)
+        current = dst.lstat()
+        if not os.path.samestat(original, current) or current.st_mtime_ns != original.st_mtime_ns:
+            raise FileExistsError(f"Output changed during translation: {dst}")
+        temp_path.replace(dst)
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def _default_output_path(src: Path, target: str) -> Path:
