@@ -86,7 +86,8 @@ def register(mcp: FastMCP) -> None:
             "Create a model response with the stateless Responses API (POST /v2/responses). "
             "`input` is a string or a list of input items; replay the whole conversation every call. "
             "Models: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017, "
-            "deepseekv4.1-flash-1017-interactive, sarvam-105b-conversations, qwen38-27b (serverless) and "
+            "deepseekv4.1-flash-1017-interactive, deepseekv4.1-flash-1214, sarvam-105b-conversations, "
+            "qwen38-27b (serverless) and "
             "deepseekv4-pro, kimi-k3.1-pro (PROVISIONED THROUGHPUT — enabled per "
             "organisation; contact Sarvam support, support@sarvam.ai, with the model and expected "
             "volume). Set `max_output_tokens` — there is no default cap.\n\n"
@@ -109,8 +110,8 @@ def register(mcp: FastMCP) -> None:
         top_k: int | None = Field(
             default=None, ge=-1,
             description=(
-                "400 on glm5.3, kimi-k3.1-pro, qwen38-27b and deepseekv4.1-flash-1017 "
-                "(the -interactive variant accepts it)."
+                "400 on glm5.3, kimi-k3.1-pro and qwen38-27b. Both DeepSeek V4.1 Flash "
+                "variants accept it."
             ),
         ),
         frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
