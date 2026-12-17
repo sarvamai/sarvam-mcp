@@ -88,7 +88,7 @@ def _validate_request(
     if reasoning_effort == "none" and model in CANNOT_DISABLE_THINKING:
         raise ValueError(
             f"{model} cannot turn thinking off (reasoning_effort='none' is not accepted). "
-            "Use low/high/max, or pick deepseekv4.1-flash-1017, deepseekv4-pro or qwen38-27b."
+            "Use low/high/max, or pick deepseekv4.1-flash-1017, deepseekv4.1-flash-1214, deepseekv4-pro or qwen38-27b."
         )
     if reasoning_effort == "medium" and model not in MEDIUM_EFFORT_MODELS:
         warnings.append(
@@ -136,13 +136,13 @@ def register(mcp: FastMCP) -> None:
             "`sarvam-105b-conversations` (32K ctx, reasoning off only) is served here too.\n\n"
             "Serverless (any key): sarvam-105b, sarvam-105b-conversations, glm5.3, glm5.3-flash, "
             "gemma4, deepseekv4.1-flash-1017, "
-            "deepseekv4.1-flash-1017-interactive, qwen38-27b.\n"
+            "deepseekv4.1-flash-1017-interactive, deepseekv4.1-flash-1214, qwen38-27b.\n"
             "PROVISIONED THROUGHPUT (enabled per organisation — contact Sarvam support at "
             "support@sarvam.ai with the model and expected volume): deepseekv4-pro, kimi-k3.1-pro. "
             "Without access deepseekv4-pro returns 400 and kimi-k3.1-pro 404; run "
             "sarvam_tools_list_models to see what your key can use.\n\n"
             "Per-model rules (checked before the call): `n` must be 1; reasoning_effort 'none' only "
-            "on deepseekv4.1-flash-1017[-interactive], deepseekv4-pro, qwen38-27b (glm5.3, "
+            "on deepseekv4.1-flash-1017[-interactive], deepseekv4.1-flash-1214, deepseekv4-pro, qwen38-27b (glm5.3, "
             "glm5.3-flash, kimi-k3.1-pro always think; gemma4 is off unless set); 'medium' only on "
             "sarvam-105b, deepseek*, kimi-k3.1-pro, qwen38-27b; logprobs not on glm5.3/kimi-k3.1-pro; "
             "image input only on glm5.3-flash, gemma4, deepseek V4.1 Flash, kimi-k3.1-pro (also "

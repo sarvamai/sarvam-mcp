@@ -271,7 +271,7 @@ resp = httpx.post(
     "https://api.sarvam.ai/v2/chat/completions",
     headers={"api-subscription-key": API_KEY},
     json={
-        # Serverless: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017(-interactive).
+        # Serverless: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017(-interactive), 1214.
         # Provisioned Throughput (contact Sarvam support first): deepseekv4-pro, kimi-k3.1-pro.
         "model": "glm5.3",
         "messages": [{"role": "user", "content": "Explain photosynthesis briefly."}],

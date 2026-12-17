@@ -347,7 +347,7 @@ def _recommend(task: str) -> dict[str, Any]:
             snippet_key=("llm", "python"),
             extras={
                 "open_weight_alternatives": (
-                    "glm5.3, glm5.3-flash, gemma4 and deepseekv4.1-flash-1017 are serverless on "
+                    "glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017 and deepseekv4.1-flash-1214 are serverless on "
                     "/v2/chat/completions and /v2/responses — sarvam_code_snippet('chat_v2')."
                 ),
             },
