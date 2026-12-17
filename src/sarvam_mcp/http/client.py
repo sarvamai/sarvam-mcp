@@ -343,7 +343,11 @@ def _extract_error_code(body_text: str) -> str | None:
     if not isinstance(payload, dict):
         return None
     error = payload.get("error")
-    code = error.get("code") if isinstance(error, dict) else payload.get("code")
+    if isinstance(error, dict):
+        code = error.get("code")
+        if isinstance(code, str) and code:
+            return code
+    code = payload.get("code")
     return code if isinstance(code, str) and code else None
 
 

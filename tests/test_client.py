@@ -122,10 +122,14 @@ async def test_429_retry_after_is_capped(client, httpx_mock, sleeps):
     assert sleeps == [MAX_RETRY_AFTER_SECONDS]
 
 
-async def test_seat_budget_429_is_not_retried(client, httpx_mock, sleeps):
+@pytest.mark.parametrize("payload", [
+    {"error": {"message": "Seat budget used", "code": "seat_budget_exhausted_error"}},
+    {"error": {"message": "Seat budget used"}, "code": "seat_budget_exhausted_error"},
+])
+async def test_seat_budget_429_is_not_retried(client, httpx_mock, sleeps, payload):
     httpx_mock.add_response(
         method="POST", url="https://api.sarvam.ai/translate", status_code=429,
-        json={"error": {"message": "Seat budget used", "code": "seat_budget_exhausted_error"}},
+        json=payload,
     )
     with pytest.raises(SarvamRateLimitError, match="Top up"):
         await client.post_json("/translate", json_body={"input": "x"})
