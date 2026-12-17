@@ -43,7 +43,7 @@ def register(mcp: FastMCP) -> None:
             "replies. Same price as sarvam-105b. Prefer this one for low-latency "
             "conversational loops (e.g. behind sarvam_tools_voice).\n"
             "- Open-weight models via /v2/chat/completions: `glm5.3`, `glm5.3-flash`, "
-            "`gemma4`, `deepseekv4.1-flash-1017`, `deepseekv4.1-flash-1017-interactive`, `qwen38-27b` "
+            "`gemma4`, `deepseekv4.1-flash-1017`, `deepseekv4.1-flash-1017-interactive`, `deepseekv4.1-flash-1214`, `qwen38-27b` "
             "(serverless) and `deepseekv4-pro`, `kimi-k3.1-pro` "
             "(PROVISIONED THROUGHPUT — enabled per organisation: contact Sarvam support, "
             "support@sarvam.ai, with the model and expected volume).\n\n"
@@ -69,7 +69,7 @@ def register(mcp: FastMCP) -> None:
                 "`sarvam-105b` (flagship, 128K ctx), `sarvam-105b-conversations` "
                 "(32K ctx, voice/chat-agent tuned), or an open-weight model served "
                 "on /v2/chat/completions (glm5.3, glm5.3-flash, gemma4, "
-                "deepseekv4.1-flash-1017[-interactive], deepseekv4-pro, kimi-k3.1-pro, "
+                "deepseekv4.1-flash-1017[-interactive], deepseekv4.1-flash-1214, deepseekv4-pro, kimi-k3.1-pro, "
                 "qwen38-27b). IDs are case-sensitive."
             ),
         ),

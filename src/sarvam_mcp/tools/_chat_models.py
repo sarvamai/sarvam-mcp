@@ -2,7 +2,7 @@
 
 Source: docs.sarvam.ai — Chat Completion overview ("V2 models", "V2 feature support",
 "V2 behaviour notes"), Open-Weight Models ("Provisioned Throughput"), Responses API.
-Reviewed 2026-11-23 against sarvamai/sarvam-fern-config @ c817b5b.
+Reviewed 2026-12-17 against sarvamai/sarvam-fern-config @ 96726cd.
 
 Serverless models work with any API key. **Provisioned Throughput** models are enabled
 per organisation: you must contact Sarvam support first.
@@ -28,6 +28,7 @@ V2ChatModel = Literal[
     "gemma4",
     "deepseekv4.1-flash-1017",
     "deepseekv4.1-flash-1017-interactive",
+    "deepseekv4.1-flash-1214",
     "deepseekv4-pro",
     "kimi-k3.1-pro",
     "qwen38-27b",
@@ -43,6 +44,7 @@ SERVERLESS_MODELS = frozenset(
         "gemma4",
         "deepseekv4.1-flash-1017",
         "deepseekv4.1-flash-1017-interactive",
+        "deepseekv4.1-flash-1214",
         "qwen38-27b",
     }
 )
@@ -62,7 +64,9 @@ NO_LOGPROBS_RESPONSES = frozenset({"glm5.3", "gemma4", "kimi-k3.1-pro"})  # resp
 # Sampling fields that return 400 (model pages' "supported parameters" tables, 2026-12-02).
 NO_TOP_K_CHAT = frozenset({"glm5.3", "kimi-k3.1-pro"})
 # On Responses the -interactive DeepSeek variant accepts top_k; the standard one does not.
-NO_TOP_K_RESPONSES = frozenset({"glm5.3", "kimi-k3.1-pro", "deepseekv4.1-flash-1017", "qwen38-27b"})
+NO_TOP_K_RESPONSES = frozenset(
+    {"glm5.3", "kimi-k3.1-pro", "deepseekv4.1-flash-1017", "deepseekv4.1-flash-1214", "qwen38-27b"}
+)
 NO_MIN_P = frozenset({"kimi-k3.1-pro"})
 NO_SEED = frozenset({"kimi-k3.1-pro"})
 # Chat Completion V2 rejects the `developer` role here (Responses accepts it).
@@ -100,6 +104,7 @@ MEDIUM_EFFORT_MODELS = frozenset(
         "sarvam-105b",
         "deepseekv4.1-flash-1017",
         "deepseekv4.1-flash-1017-interactive",
+        "deepseekv4.1-flash-1214",
         "deepseekv4-pro",
         "kimi-k3.1-pro",
         "qwen38-27b",
@@ -113,6 +118,7 @@ RESPONSES_EFFORTS: dict[str, frozenset[str]] = {
     "gemma4": frozenset({"low", "high"}),
     "deepseekv4.1-flash-1017": frozenset({"none", "low", "high", "max"}),
     "deepseekv4.1-flash-1017-interactive": frozenset({"none", "low", "high", "max"}),
+    "deepseekv4.1-flash-1214": frozenset({"none", "low", "high", "max"}),
     "deepseekv4-pro": frozenset({"none", "low", "high", "max"}),
     "kimi-k3.1-pro": frozenset({"low", "medium", "high", "max"}),
 }

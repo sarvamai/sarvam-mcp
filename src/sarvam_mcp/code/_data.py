@@ -459,6 +459,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "headroom (300+) or omit max_tokens; reasoning_effort='low' "
             "reduces but does not eliminate this. "
             "For the open-weight models (glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017[-interactive], "
+            "deepseekv4.1-flash-1214, "
             "deepseekv4-pro, kimi-k3.1-pro, qwen38-27b) use /v2/chat/completions, which is GA since "
             "2026-10-20 — sarvam_tools_llm_complete routes to it automatically. n>1 returns 400 on both "
             "endpoints since 2026-11-07. Sarvam-M and Sarvam-30B are deprecated; use sarvam-105b."
@@ -764,7 +765,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
 API_REFERENCE.update({
     "/v2/chat/completions": {
         "method": "POST",
-        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b",
+        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4.1-flash-1214 | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b",
         "content_type": "application/json",
         "request_body": {
             "model":              "str, required, case-sensitive (GET /v2/models lists what your key can use)",
@@ -793,7 +794,7 @@ API_REFERENCE.update({
             "Without access deepseekv4-pro returns 400 invalid_request_error ('…runs on Provisioned Throughput and is not "
             "enabled for your organisation') and is still listed by GET /v2/models; the others return 404 not_found_error "
             "and are NOT listed. "
-            "Per-model rules: reasoning_effort none only on deepseekv4.1-flash-1017[-interactive]/deepseekv4-pro/qwen38-27b "
+            "Per-model rules: reasoning_effort none only on deepseekv4.1-flash-1017[-interactive]/deepseekv4.1-flash-1214/deepseekv4-pro/qwen38-27b "
             "(glm5.3, glm5.3-flash, kimi-k3.1-pro always think; gemma4 off unless set); logprobs 400 on glm5.3 and "
             "kimi-k3.1-pro; image input (inline data: URIs only) on glm5.3-flash, gemma4, deepseekv4.1-flash-1017*, "
             "kimi-k3.1-pro (also video), qwen38-27b; stop: sarvam-105b/glm5.3/gemma4 max 4 (400), others accept more; "
@@ -805,7 +806,7 @@ API_REFERENCE.update({
     },
     "/v2/responses": {
         "method": "POST",
-        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b",
+        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4.1-flash-1214 | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b",
         "content_type": "application/json",
         "request_body": {
             "model":             "str, required",
@@ -821,7 +822,7 @@ API_REFERENCE.update({
             "Stateless: store must be false/omitted; previous_response_id, conversation, background:true, "
             "max_tool_calls, prompt, item_reference -> 400; GET /v2/responses/{id} always 404. "
             "n and seed are ignored (open-weight models return 400 for n, even n=1) and open-weight models reject stop. "
-            "glm5.3 / glm5.3-flash accept only low|high. top_k returns 400 on glm5.3, kimi-k3.1-pro, qwen38-27b and deepseekv4.1-flash-1017 (the -interactive variant accepts it). Logprobs: send top_logprobs with "
+            "glm5.3 / glm5.3-flash accept only low|high. top_k returns 400 on glm5.3, kimi-k3.1-pro, qwen38-27b, deepseekv4.1-flash-1017 and deepseekv4.1-flash-1214 (the -interactive variant accepts it). Logprobs: send top_logprobs with "
             "include=['message.output_text.logprobs'] (400 on glm5.3, gemma4, kimi-k3.1-pro). GET /v2/responses and "
             "DELETE /v2/responses/{id} return 405."
         ),
@@ -1017,6 +1018,7 @@ PRICING: dict[str, dict[str, Any]] = {
     "gemma4":               _tokens(35, 10, 90, "serverless (Gemma 4 31B)"),
     "deepseekv4.1-flash-1017": _tokens(14, 0.25, 55, "serverless. Cut from 25/0.5/105 on 2026-11-07; introductory pricing through the end of 2026"),
     "deepseekv4.1-flash-1017-interactive": _tokens(25, 0.5, 105, "serverless. >200 tokens/s (about 80 on the standard model)"),
+    "deepseekv4.1-flash-1214": _tokens(14, 0.25, 55, "serverless. Newest DeepSeek V4.1 Flash checkpoint (GA 2026-12-15); introductory pricing through the end of 2026"),
     "deepseekv4-pro":       _tokens(115, 4, 350, "Provisioned Throughput — enabled per org (contact support)"),
     "kimi-k3.1-pro":        _tokens(200, 20, 950, "Provisioned Throughput — enabled per org (contact support)"),
     "qwen38-27b":           _tokens(18, 5, 230, "serverless (Qwen 3.8 27B)"),
@@ -1033,8 +1035,8 @@ PROVISIONED_THROUGHPUT_NOTE = (
 
 PRICING_DISCLAIMER = (
     "Prices are in INR, exclude GST, and mirror docs.sarvam.ai/api/getting-started/pricing "
-    "as of 2026-12-02. Introductory pricing on sarvam-105b, sarvam-105b-conversations and "
-    "deepseekv4.1-flash-1017 runs through the end of 2026. Credits never expire; new verified "
+    "as of 2026-12-17. Introductory pricing on sarvam-105b, sarvam-105b-conversations, "
+    "deepseekv4.1-flash-1017 and deepseekv4.1-flash-1214 runs through the end of 2026. Credits never expire; new verified "
     "users receive INR 100 of free credits. Exhausted credits return HTTP 402 "
     "(insufficient_quota_error), which is separate from 429. Confirm live rates at "
     "https://indus.sarvam.ai/billing before quoting production numbers."
@@ -1084,7 +1086,7 @@ RATE_LIMITS: dict[str, dict[str, Any]] = {
     "voice_cloning":       _limit(60, 200, 300, 1000),
     "voice_watermark_detect": {"unit": "req/min", "all_plans": 5, "note": "Free, consumes no credits."},
     "translate_transliterate_lid": _limit(60, 200, 1000, 2000, note="POST /translate, /transliterate, /text-lid"),
-    "llm_default":         _limit(50, 200, 1000, 2000, note="gemma4, glm5.3, glm5.3-flash, deepseekv4.1-flash-1017(-interactive), deepseekv4-pro, kimi-k3.1-pro, qwen38-27b"),
+    "llm_default":         _limit(50, 200, 1000, 2000, note="gemma4, glm5.3, glm5.3-flash, deepseekv4.1-flash-1017(-interactive), deepseekv4.1-flash-1214, deepseekv4-pro, kimi-k3.1-pro, qwen38-27b"),
     "llm_sarvam_105b":     _limit(60, 200, 1000, 2000, note="sarvam-105b and sarvam-105b-conversations"),
     "decision_and_embedding": _limit(120, 500, 1200, 2000, note="sarvam-prism, clef, embeddinggemma-2"),
     "dubbing":             _limit(5, 50, 300, 300),
