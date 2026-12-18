@@ -14,6 +14,10 @@ Round 5 (2026-12-03): docs.sarvam.ai re-diffed and every change in that round li
 (qwen38-27b serverless, Doc AI 20-category cap / formats / must_keep_together, transliterate 11
 languages, translate 'auto' mayura-only, TTS speaker optional, realtime STT or-IN, pronunciation
 dictionary shape, batch STT /start).
+Round 6 (2026-12-18): docs re-diffed — realtime STT timestamp_granularity=word (saaras:v4
+only, not translate; words[] on transcript.final), with_timestamps marked legacy, Odia split
+od-IN (REST/Batch/legacy WS) vs or-IN (realtime/Dictate/Dubbing/Doc Translation), rate limits
+moved to their own page, 401 vs 403 split by service.
 """
 
 from __future__ import annotations
@@ -343,16 +347,16 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "model": "saaras:v4 (default, recommended), saaras:v3-realtime (legacy)",
         "content_type": "websocket",
         "request_body": {
-            "query":       "language_code (required; auto to detect; Odia is or-IN), model (saaras:v4 default), mode, stream_type fast|balanced (default)|simulated, encoding linear16 (default)|linear32|mulaw|alaw, sample_rate 16000 (default)|8000, keyterms (v4), prompt, endpointing vad (default)|manual, return_timestamps, threshold (0.3), prefix_padding_ms (300), silence_duration_ms (1000), min_speech_duration_ms (250)",
+            "query":       "language_code (required; auto to detect; Odia is or-IN), model (saaras:v4 default), mode, stream_type fast|balanced (default)|simulated, encoding linear16 (default)|linear32|mulaw|alaw, sample_rate 16000 (default)|8000, keyterms (v4), prompt, endpointing vad (default)|manual, return_timestamps (segment start_s/end_s per utterance), timestamp_granularity=word (v4 only, not mode=translate; adds words[] to every transcript.final), threshold (0.3), prefix_padding_ms (300), silence_duration_ms (1000), min_speech_duration_ms (250)",
             "audio_input": "base64 linear16 PCM",
             "flush":       "finalize buffered audio",
             "end":         "close the session",
         },
         "response": {
             "transcript.partial": "interim text",
-            "transcript.final":   "final text for the utterance",
+            "transcript.final":   "final text for the utterance; with timestamp_granularity=word it also carries words[] of {text, start, end}",
         },
-        "notes": "Mono only; sample_rate 8000 or 16000 (anything else closes with 4000). Odia is or-IN here (od-IN is rejected). keyterms require saaras:v4. Events: session.begin, vad.speech_start/end, transcript.partial/final, session.end.",
+        "notes": "Mono only; sample_rate 8000 or 16000 (anything else closes with 4000). Odia is or-IN here (od-IN is rejected). keyterms require saaras:v4. timestamp_granularity accepts only word (saaras:v4, non-translate modes; set at connect time, ignored in config.update) — any other value or model is refused with a fatal invalid_request and close code 4000. Events: session.begin, vad.speech_start/end, transcript.partial/final, session.end.",
     },
     "/translate": {
         "method": "POST",
