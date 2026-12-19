@@ -14,7 +14,7 @@ from sarvam_mcp._registry import ServerContext
 from sarvam_mcp.analytics import track_tool_use
 from sarvam_mcp.audio import build_sink
 from sarvam_mcp.auth import StaticKeyProvider, set_auth
-from sarvam_mcp.config import Config
+from sarvam_mcp.config import Config, redact_url_userinfo
 from sarvam_mcp.http import SarvamClient
 
 try:
@@ -64,7 +64,7 @@ async def _lifespan(_server: FastMCP) -> AsyncIterator[ServerContext]:
     logger.info(
         "sarvam-mcp ready · v%s · base_url=%s output_mode=%s base_path=%s auth=%s",
         __version__,
-        config.base_url,
+        redact_url_userinfo(config.base_url),
         config.output_mode,
         config.base_path,
         auth_status,

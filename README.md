@@ -150,7 +150,8 @@ Voice Agents (agents, deployments, campaigns, analytics) are **not** in this ser
 | Env var | Default | Description |
 |---|---|---|
 | `SARVAM_API_KEY` | — | Required. API key from indus.sarvam.ai. |
-| `SARVAM_API_BASE_URL` | `https://api.sarvam.ai` | Override for testing/staging. |
+| `SARVAM_API_BASE_URL` | `https://api.sarvam.ai` | Override for testing/staging. Must use `https://` and must not contain embedded credentials (`user:pass@`). |
+| `SARVAM_MCP_ALLOW_INSECURE_BASE_URL` | — | Set to `1` to allow plaintext `http://` for loopback hosts (`localhost`, `127.0.0.1`, `::1`) during local development. |
 | `SARVAM_MCP_BASE_PATH` | `~/Desktop` | Where audio/document files land. |
 | `SARVAM_AUDIO_OUTPUT_MODE` | `files` | `files` \| `resources` \| `both`. |
 

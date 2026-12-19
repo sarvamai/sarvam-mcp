@@ -15,6 +15,7 @@ import httpx
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.config import ws_base_url
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, ready_ctx, resolve_file_input
 
@@ -654,11 +655,7 @@ def _parse_ws(raw: Any) -> dict[str, Any]:
 
 
 def _ws_url(base_url: str, path: str, params: dict[str, str]) -> str:
-    root = base_url.rstrip("/")
-    if root.startswith("https://"):
-        root = "wss://" + root[len("https://") :]
-    elif root.startswith("http://"):
-        root = "ws://" + root[len("http://") :]
+    root = ws_base_url(base_url)
     query = urlencode(params)
     return f"{root}{path}?{query}" if query else f"{root}{path}"
 
