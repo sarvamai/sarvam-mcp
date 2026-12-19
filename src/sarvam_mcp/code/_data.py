@@ -281,7 +281,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "mode":              "str — transcribe (default) | translate | verbatim | translit | codemix (saaras:v3/v4 only)",
             "language_code":     "str — BCP-47 or 'unknown' for auto-detect",
             "timestamp_granularity": "str (optional) — word (saaras:v4 only, not mode=translate) | segment. Adds `words` / `segments`",
-            "with_timestamps":   "bool — legacy segment timestamps, will be deprecated soon; use timestamp_granularity",
+            "with_timestamps":   "bool — legacy segment timestamps; use timestamp_granularity",
             "keyterms":          "JSON list, saaras:v4 only, up to 50 terms of 64 chars",
             "input_audio_codec": "str (optional) — pcm_s16le | pcm_l16 | pcm_raw (required for PCM files, 16kHz only)",
         },
@@ -1058,7 +1058,7 @@ DEPRECATED_MODELS: dict[str, str] = {
 
 
 # ---------------------------------------------------------------------------
-# Rate limits — per plan, per API. Source: docs.sarvam.ai/api/getting-started/pricing#rate-limits
+# Rate limits — per plan, per API. Source: docs.sarvam.ai/api/getting-started/rate-limits
 # Last reviewed against the docs: 2026-12-02. Every limit is requests per minute,
 # WebSockets included (the limiter counts new connections opened per minute).
 # Document AI publishes no Business column.
@@ -1210,7 +1210,9 @@ INTEGRATIONS: dict[str, dict[str, Any]] = {
 }
 
 SHARED_MIGRATION_NOTES = [
-    "Auth header is api-subscription-key: <key>; auth failures return 403, not 401.",
+    "Auth header is api-subscription-key: <key>; on the speech, text, translation and chat APIs a "
+    "missing or invalid key returns 403 (not 401). Dubbing, Document Translation, Document AI and the "
+    "voice library (/voices) return 401 with a different error body.",
     "TTS needs language_code on every request and returns JSON with base64 audio in `audios` "
     "(not raw bytes); /text-to-speech/stream returns raw audio.",
     "Voices are a fixed list of speaker names (no voice-discovery call): sarvam_code_speakers.",
