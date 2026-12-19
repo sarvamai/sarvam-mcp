@@ -11,6 +11,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.config import ws_base_url
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import (
     TtsLanguageCode,
@@ -246,7 +247,7 @@ def register(mcp: FastMCP) -> None:
         sc = await ready_ctx(ctx)
         speaker = resolve_tts_speaker(model, speaker)
         ws_url = (
-            f"{sc.config.base_url.replace('http', 'ws', 1)}{TTS_STREAM_PATH}"
+            f"{ws_base_url(sc.config.base_url)}{TTS_STREAM_PATH}"
             f"?model={model}&send_completion_event=true"
         )
         settings: dict[str, Any] = {
