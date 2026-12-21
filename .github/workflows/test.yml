@@ -7,12 +7,55 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v5
+
+      - name: Ruff lint
+        run: uv sync --extra dev && uv run ruff check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    # Non-blocking until pre-existing mypy errors in src/ are fixed or baselined.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Mypy typecheck
+        run: uv sync --extra dev && uv run mypy src
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+            experimental: false
+          - os: ubuntu-latest
+            python-version: "3.12"
+            experimental: false
+          - os: ubuntu-latest
+            python-version: "3.13"
+            experimental: false
+          # Visible on every PR to catch encoding/path regressions (#155);
+          # non-blocking until existing Windows test_config HOME failures are fixed.
+          - os: windows-latest
+            python-version: "3.11"
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
 
       - name: Install and test
         run: uv sync --extra dev && uv run pytest -q
