@@ -375,7 +375,7 @@ def _recommend(task: str) -> dict[str, Any]:
         r"\b(document|pdf|page|pages|invoice|receipt|scan)\b", t
     ):
         return _result(
-            model="sarvam-vision",
+            model="sarvam-vision-v1",
             endpoint="/doc-ai/v1/job/classify",
             why="Document AI classify — label a document against categories you define (one decision per document).",
             language_code=detected_lang,
@@ -384,7 +384,7 @@ def _recommend(task: str) -> dict[str, Any]:
         )
     if re.search(r"\b(split|separate|segment)\b", t) and re.search(r"\b(document|documents|pdf|pages|bundle|scan)\b", t):
         return _result(
-            model="sarvam-vision",
+            model="sarvam-vision-v1",
             endpoint="/doc-ai/v1/job/split",
             why="Document AI split — divide a bundle of pages into separate child documents.",
             language_code=detected_lang,
@@ -395,7 +395,7 @@ def _recommend(task: str) -> dict[str, Any]:
     # ---- vision / OCR / document
     if re.search(r"\b(ocr|document|pdf|image|extract text|scan|invoice|receipt)\b", t):
         return _result(
-            model="sarvam-vision",
+            model="sarvam-vision-v1",
             endpoint="/doc-ai/v1/job/parse",
             why="Document AI parse — full-document OCR to markdown, HTML, or JSON. Schema fields use /doc-ai/v1/job/extract.",
             language_code=detected_lang,
