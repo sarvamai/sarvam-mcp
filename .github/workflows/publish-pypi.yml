@@ -1,82 +1,88 @@
+# Publishes sarvam-mcp to PyPI when a GitHub Release is published, with GitHub OIDC (trusted publishing), so no
+# PyPI token is stored in the repo.
+#
+# To release: bump the version in pyproject.toml and server.json, merge to main, then publish a GitHub Release whose
+# tag is that version with a "v" (e.g. v0.4.0). Nothing is published unless the tag matches both files, the commit is
+# on main and the tests pass. Prereleases, and prereleases promoted later, are not published.
+#
+# There is no manual run: PyPI versions can't be replaced, and other workflows treat a successful run of this one
+# as "this version is now on PyPI". To retry a failed release, re-run its failed jobs.
+#
+# PyPI trusts this file by name, so don't rename it. One-time setup, after this file is on main: set the environment
+# of the PyPI trusted publisher to "pypi", limit that environment to v* tags, and let only admins create those tags.
 name: Publish to PyPI
 
 on:
-  push:
-    tags: ["v*-qa"]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to publish (e.g. 0.2.0). Leave blank to use pyproject.toml as-is."
-        required: false
-        type: string
+  release:
+    types: [published]
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
+    name: Test and build
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        env:
-          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
-      - uses: astral-sh/setup-uv@v5
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "0.6.14"
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Resolve and verify version
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Check the tag, version and branch
         env:
-          INPUT_VERSION: ${{ inputs.version }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          PKG_VERSION="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          version="$(uv run --no-project python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          server_versions="$(uv run --no-project python -c 'import json; s = json.load(open("server.json")); print(*sorted({s["version"], *(p["version"] for p in s["packages"])}))')"
+          [ "$TAG" = "v${version}" ] || { echo "::error::release tag ${TAG} doesn't match version ${version} in pyproject.toml (expected v${version})"; exit 1; }
+          [ "$server_versions" = "$version" ] || { echo "::error::server.json has version ${server_versions}, but pyproject.toml has ${version}"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::tag ${TAG} is not on main"; exit 1; }
 
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            # Triggered by a tag push: derive version from the tag and verify it matches.
-            TAG="${GITHUB_REF_NAME}"
-            # Strip leading "v" and trailing "-qa" (e.g. v0.1.1-qa → 0.1.1)
-            TARGET_VERSION="${TAG#v}"
-            TARGET_VERSION="${TARGET_VERSION%-qa}"
-            echo "Tag version: $TARGET_VERSION"
-            echo "Package version: $PKG_VERSION"
-            if [ "$TARGET_VERSION" != "$PKG_VERSION" ]; then
-              echo "ERROR: Tag version ($TARGET_VERSION) does not match pyproject.toml version ($PKG_VERSION)"
-              exit 1
-            fi
-          elif [ -n "$INPUT_VERSION" ]; then
-            # Manual run with an explicit version: write it into pyproject.toml.
-            echo "Manual run: setting version to $INPUT_VERSION (pyproject.toml was $PKG_VERSION)"
-            python - "$INPUT_VERSION" <<'PY'
-          import re, sys
-          version = sys.argv[1]
-          path = "pyproject.toml"
-          text = open(path, encoding="utf-8").read()
-          new, n = re.subn(
-              r'(?m)^(version\s*=\s*)"[^"]*"',
-              lambda m: f'{m.group(1)}"{version}"',
-              text,
-              count=1,
-          )
-          if n != 1:
-              sys.exit(f"Could not find a version line to update in {path}")
-          open(path, "w", encoding="utf-8").write(new)
-          print(f"Updated {path} version to {version}")
-          PY
-          else
-            # Manual run with no version input: publish pyproject.toml as-is.
-            echo "Manual run: using pyproject.toml version $PKG_VERSION"
-          fi
-
-      - name: Sync dev deps and run tests
+      - name: Test
         run: |
           uv sync --extra dev
           uv run pytest -q
 
-      - name: Build distributions
-        run: uv build
+      - name: Build
+        run: |
+          uv build
+          uvx twine check --strict dist/*
 
-      - name: Upload to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          packages-dir: dist/
+          name: package
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write # OIDC token for PyPI trusted publishing
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist/
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
