@@ -14,15 +14,14 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
-from sarvam_mcp.http.errors import SarvamAPIError
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._chat_models import provisioned_access_error
 from sarvam_mcp.tools._common import ready_ctx
 
 PRISM_PATH = "/v2/systemone"
 PRISM_MODEL = "sarvam-prism"
-# `clef` is Provisioned Throughput (enabled per org); it also reads base64 images and
-# takes up to 65,536 tokens per request (sarvam-prism: 32,768 per question).
+# `clef` also reads base64 images and takes up to
+# 65,536 tokens per request (sarvam-prism: 32,768 per question).
 PrismModel = Literal["sarvam-prism", "clef"]
 
 QuestionKind = Literal["noul", "choice", "score"]
@@ -34,6 +33,8 @@ _SCORE_LEVELS = (2, 10)
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_prism_decide",
+        title="Make Calibrated Decisions",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Ask Sarvam Prism (POST /v2/systemone) yes/no, pick-one, or ordered-scale "
@@ -89,9 +90,8 @@ def register(mcp: FastMCP) -> None:
         model: PrismModel = Field(
             default="sarvam-prism",
             description=(
-                "`sarvam-prism` (serverless, default) or `clef` (PROVISIONED THROUGHPUT — enabled per "
-                "organisation; contact Sarvam support at support@sarvam.ai to get access; "
-                "reads images, 1-255 options, up to 65,536 tokens/request)."
+                "`sarvam-prism` (default) or `clef` (reads images, 1-255 options, "
+                "up to 65,536 tokens/request)."
             ),
         ),
     ) -> dict[str, Any]:
@@ -107,21 +107,15 @@ def register(mcp: FastMCP) -> None:
                 )
         sc = await ready_ctx(ctx)
         with measure_tool() as metrics:
-            try:
-                payload, call = await sc.client.post_json(
-                    PRISM_PATH,
-                    json_body={
-                        "model": model,
-                        "state": state,
-                        "questions": questions,
-                        **({"images": images} if images else {}),
-                    },
-                )
-            except SarvamAPIError as exc:
-                better = provisioned_access_error(exc, model)
-                if better is not None:
-                    raise better from exc
-                raise
+            payload, call = await sc.client.post_json(
+                PRISM_PATH,
+                json_body={
+                    "model": model,
+                    "state": state,
+                    "questions": questions,
+                    **({"images": images} if images else {}),
+                },
+            )
             metrics.merge(call)
 
         body = payload if isinstance(payload, dict) else {}

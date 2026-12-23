@@ -25,11 +25,12 @@ async def retry_async(
     *,
     attempts: int = 3,
     base_delay: float = 0.4,
+    retry_read_timeout: bool = True,
 ) -> T:
     """Run ``fn`` with exponential backoff + jitter on transient failures.
 
     Retries on:
-    - ``httpx.TransportError`` (connection-level)
+    - ``httpx.TransportError`` (connection-level); ``ReadTimeout`` only if ``retry_read_timeout``
     - ``httpx.HTTPStatusError`` with status in ``RETRYABLE_STATUS``
 
     A numeric ``Retry-After`` header (capped at ``MAX_RETRY_AFTER_SECONDS``) is
@@ -48,7 +49,9 @@ async def retry_async(
             last_exc = exc
             retry_after = _retry_after_seconds(exc.response.headers.get("retry-after"))
         except httpx.TransportError as exc:
-            if attempt == attempts - 1:
+            if attempt == attempts - 1 or (
+                isinstance(exc, httpx.ReadTimeout) and not retry_read_timeout
+            ):
                 raise
             last_exc = exc
         delay = base_delay * (2**attempt) + random.uniform(0, 0.2)

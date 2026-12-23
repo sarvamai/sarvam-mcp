@@ -29,6 +29,8 @@ from sarvam_mcp.http.retry import retry_async
 from sarvam_mcp.observability import CallMetrics, metrics_from_response_headers
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+# A long reasoning reply takes over 150 s and nothing arrives until it is complete.
+GENERATION_TIMEOUT = httpx.Timeout(600.0, connect=10.0)
 USER_AGENT = f"sarvam-mcp/{__version__}"
 
 
@@ -63,6 +65,19 @@ class SarvamClient:
     ) -> tuple[Any, CallMetrics]:
         return await self._do_request(
             "POST", path, json=dict(json_body), scope=scope, extra_headers=headers
+        )
+
+    async def generate(
+        self,
+        path: str,
+        *,
+        json_body: Mapping[str, Any],
+        headers: Mapping[str, str] | None = None,
+    ) -> tuple[Any, CallMetrics]:
+        """POST to a text-generation endpoint: waits longer, and never resends after a read
+        timeout, because the model may still be working on the first request."""
+        return await self._do_request(
+            "POST", path, json=dict(json_body), extra_headers=headers, timeout=GENERATION_TIMEOUT
         )
 
     async def post_multipart(
@@ -215,6 +230,7 @@ class SarvamClient:
         params: Mapping[str, Any] | None = None,
         scope: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        timeout: httpx.Timeout | None = None,
     ) -> tuple[Any, CallMetrics]:
         provider = current_auth()
         auth_headers = await provider.headers(scope=scope)
@@ -230,6 +246,7 @@ class SarvamClient:
                 files=files,
                 params=params,
                 headers=auth_headers,
+                timeout=timeout or self._client.timeout,
             )
             # Trigger retry for transient 5xx and retryable 429s via raise_for_status.
             if resp.status_code in (500, 502, 503, 504) or (
@@ -240,7 +257,7 @@ class SarvamClient:
             return resp
 
         try:
-            response = await retry_async(send)
+            response = await retry_async(send, retry_read_timeout=timeout is None)
         except httpx.HTTPStatusError as exc:
             # Retries exhausted — fall through to typed error mapping below.
             response = exc.response
@@ -259,6 +276,11 @@ class SarvamClient:
         metrics.status_code = response.status_code
 
         if response.is_success:
+            # A success with no body (204, or an empty 200 such as
+            # DELETE /voices/delete/{id}) carries nothing to parse, whatever
+            # its Content-Type says.
+            if not response.content:
+                return None, metrics
             content_type = response.headers.get("content-type", "")
             if "application/json" in content_type:
                 return response.json(), metrics

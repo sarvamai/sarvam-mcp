@@ -17,6 +17,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import LOCAL_READ_ONLY
 from sarvam_mcp.code import _data
 
 # ---- Type literals -------------------------------------------------------
@@ -63,6 +64,8 @@ Plan = Literal["payg", "pro", "growth", "business"]
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_code_api_reference",
+        title="Look Up API Reference",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "Return the authoritative request/response shape for a Sarvam "
@@ -90,6 +93,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_languages",
+        title="List Supported Languages",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "List supported BCP-47 language codes for a given Sarvam API. "
@@ -110,6 +115,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_speakers",
+        title="List TTS Speakers",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "List TTS speakers compatible with a given model tag. Speaker IDs are "
@@ -135,6 +142,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_pricing",
+        title="Look Up Pricing",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "INR pricing (excl. GST) for a Sarvam model/API, or all of them if omitted, mirroring "
@@ -182,16 +191,10 @@ def register(mcp: FastMCP) -> None:
                 "model": model,
                 "found": True,
                 **project(entry),
-                **(
-                    {"provisioned_throughput": _data.PROVISIONED_THROUGHPUT_NOTE}
-                    if entry.get("access") == "provisioned"
-                    else {}
-                ),
                 "disclaimer": _data.PRICING_DISCLAIMER,
             }
         return {
             "plans": _data.PLANS,
-            "provisioned_throughput": _data.PROVISIONED_THROUGHPUT_NOTE,
             "models": {k: project(v) for k, v in _data.PRICING.items()},
             "deprecated_models": _data.DEPRECATED_MODELS,
             "disclaimer": _data.PRICING_DISCLAIMER,
@@ -199,6 +202,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_rate_limits",
+        title="Look Up Rate Limits",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "Published per-plan rate limits (Pay-as-you-go / Pro / Growth / Business) for a Sarvam API, or all if "
@@ -227,6 +232,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_integration",
+        title="Get Integration Guide",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "How to wire Sarvam into a framework, migrate from another provider, or self-host. "

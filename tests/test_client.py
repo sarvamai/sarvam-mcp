@@ -40,6 +40,22 @@ async def test_auth_header_is_attached(client, httpx_mock):
     assert metrics.status_code == 200
 
 
+async def test_empty_json_success_body_returns_none(client, httpx_mock):
+    # DELETE /voices/delete/{id} answers 200 with a JSON Content-Type and no body.
+    httpx_mock.add_response(
+        method="DELETE",
+        url="https://api.sarvam.ai/voices/delete/svc-1",
+        status_code=200,
+        content=b"",
+        headers={"content-type": "application/json"},
+    )
+
+    payload, metrics = await client.delete_json("/voices/delete/svc-1")
+
+    assert payload is None
+    assert metrics.status_code == 200
+
+
 async def test_user_agent_reports_package_version(client, httpx_mock):
     # The outbound User-Agent must track the installed package version so
     # Sarvam's server-side telemetry attributes traffic to the right release.

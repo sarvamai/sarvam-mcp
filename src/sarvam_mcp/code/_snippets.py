@@ -195,12 +195,11 @@ curl -sS https://api.sarvam.ai/translate \\
 '''
 
 PY_LLM = '''\
-"""Chat with Sarvam-105B on /v1/chat/completions (OpenAI-compatible).
+"""Chat with Sarvam-105B on /v2/chat/completions (OpenAI-compatible).
 
-/v1 serves sarvam-105b and sarvam-105b-conversations. The open-weight Token Factory models
-(glm5.3, gemma4, deepseek*, ...) use /v2/chat/completions: sarvam_code_snippet('chat_v2').
-sarvam-105b reasons by default and reasoning tokens count against max_tokens, so keep the
-default (2048) or set it high; a small cap can return empty content.
+sarvam-105b reasons by default and reasoning tokens count against max_tokens, so omit
+max_tokens or set it high; a small cap can return empty content. Send
+"reasoning_effort": "none" to turn reasoning off.
 """
 import os, httpx
 
@@ -208,7 +207,7 @@ API_KEY = os.environ["SARVAM_API_KEY"]
 MODEL = "sarvam-105b"
 
 resp = httpx.post(
-    "https://api.sarvam.ai/v1/chat/completions",
+    "https://api.sarvam.ai/v2/chat/completions",
     headers={"api-subscription-key": API_KEY},
     json={
         "model": MODEL,
@@ -225,11 +224,10 @@ print(resp.json()["choices"][0]["message"]["content"])
 '''
 
 JS_LLM = '''\
-// /v1 serves sarvam-105b and sarvam-105b-conversations; open-weight models use /v2.
-// sarvam-105b reasons by default and reasoning counts against max_tokens, so keep the default.
+// sarvam-105b reasons by default and reasoning counts against max_tokens, so omit it or set it high.
 const API_KEY = process.env.SARVAM_API_KEY;
 const MODEL = "sarvam-105b";
-const resp = await fetch("https://api.sarvam.ai/v1/chat/completions", {
+const resp = await fetch("https://api.sarvam.ai/v2/chat/completions", {
   method: "POST",
   headers: {
     "api-subscription-key": API_KEY,
@@ -249,8 +247,7 @@ console.log(data.choices[0].message.content);
 '''
 
 CURL_LLM = '''\
-# /v1 serves sarvam-105b and sarvam-105b-conversations; open-weight models use /v2.
-curl -sS https://api.sarvam.ai/v1/chat/completions \\
+curl -sS https://api.sarvam.ai/v2/chat/completions \\
   -H "api-subscription-key: $SARVAM_API_KEY" \\
   -H "content-type: application/json" \\
   -d '{
@@ -271,12 +268,14 @@ resp = httpx.post(
     "https://api.sarvam.ai/v2/chat/completions",
     headers={"api-subscription-key": API_KEY},
     json={
-        # Serverless: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017(-interactive).
-        # Provisioned Throughput (contact Sarvam support first): deepseekv4-pro, kimi-k3.1-pro.
+        # Or sarvam-105b, glm5.3-flash, gemma4, qwen38-27b, deepseekv4.1-flash-1214, …
         "model": "glm5.3",
         "messages": [{"role": "user", "content": "Explain photosynthesis briefly."}],
+        # glm5.3's own defaults (max effort, 2048 tokens) can return an empty answer.
+        "reasoning_effort": "high",
+        "max_tokens": 16384,
     },
-    timeout=120.0,
+    timeout=600.0,  # a long reply can take minutes
 )
 resp.raise_for_status()
 print(resp.json()["choices"][0]["message"]["content"])
@@ -288,7 +287,9 @@ curl -sS https://api.sarvam.ai/v2/chat/completions \\
   -H "content-type: application/json" \\
   -d '{
     "model": "glm5.3",
-    "messages": [{"role": "user", "content": "Explain photosynthesis briefly."}]
+    "messages": [{"role": "user", "content": "Explain photosynthesis briefly."}],
+    "reasoning_effort": "high",
+    "max_tokens": 16384
   }' | jq -r '.choices[0].message.content'
 '''
 
@@ -305,9 +306,11 @@ resp = httpx.post(
         "model": "glm5.3",
         "input": "Explain database indexing in three short points.",
         "store": False,
-        "max_output_tokens": 2048,  # no default cap: always set one
+        # glm5.3's own defaults (max effort, 2048 tokens) can return an empty answer.
+        "reasoning": {"effort": "high"},
+        "max_output_tokens": 16384,
     },
-    timeout=120.0,
+    timeout=600.0,  # a long reply can take minutes
 )
 resp.raise_for_status()
 for item in resp.json()["output"]:
@@ -322,7 +325,9 @@ curl -sS https://api.sarvam.ai/v2/responses \\
   -d '{
     "model": "glm5.3",
     "input": "Explain database indexing in three short points.",
-    "store": false
+    "store": false,
+    "reasoning": {"effort": "high"},
+    "max_output_tokens": 16384
   }' | jq '.output'
 '''
 
@@ -378,7 +383,7 @@ curl -sS https://api.sarvam.ai/v2/systemone \\
 '''
 
 PY_EMBEDDINGS = '''\
-"""Embeddings with embeddinggemma-2 (Provisioned Throughput: contact Sarvam support first).
+"""Embeddings with embeddinggemma-2.
 
 768-dim vectors. Prefix queries and documents with the task prompts shown below.
 """
@@ -455,7 +460,7 @@ print(response.translated_text)
 '''
 
 SDK_LLM = SDK_HEADER + '''
-response = client.chat.completions(
+response = client.chat.completions_v2(
     model="sarvam-105b",
     messages=[{"role": "user", "content": "What is the capital of India?"}],
 )
@@ -466,6 +471,8 @@ SDK_CHAT_V2 = SDK_HEADER + '''
 response = client.chat.completions_v2(
     model="glm5.3",
     messages=[{"role": "user", "content": "Explain photosynthesis briefly."}],
+    reasoning_effort="high",
+    max_tokens=16384,
 )
 print(response.choices[0].message.content)
 '''
@@ -475,6 +482,8 @@ response = client.responses.create(
     model="glm5.3",
     input="Explain database indexing in three short points.",
     store=False,
+    reasoning={"effort": "high"},
+    max_output_tokens=16384,
 )
 print(response.output)
 '''

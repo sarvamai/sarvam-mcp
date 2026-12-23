@@ -12,7 +12,6 @@ from tests.tools.conftest import call_tool
 
 def test_qwen_is_serverless():
     assert "qwen38-27b" in _chat_models.SERVERLESS_MODELS
-    assert not _chat_models.is_provisioned("qwen38-27b")
     assert _data.PRICING["qwen38-27b"]["access"] == "serverless"
 
 

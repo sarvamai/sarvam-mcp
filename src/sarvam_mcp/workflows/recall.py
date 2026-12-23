@@ -14,6 +14,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, SarvamLLM, ready_ctx
 from sarvam_mcp.workflows._helpers import llm_complete, stt_transcribe
@@ -29,6 +30,8 @@ MAX_CHARS = 24_000
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_recall",
+        title="Ask Questions About Files",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Answer a natural-language question grounded in a set of files. "
@@ -114,7 +117,7 @@ def register(mcp: FastMCP) -> None:
                 f"Querying the LLM with {running} chars from {len(chunks)} sources…"
             )
             corpus = "\n".join(chunks) if chunks else "(no content available)"
-            answer = await llm_complete(
+            answer, _ = await llm_complete(
                 sc,
                 [
                     {
@@ -134,9 +137,12 @@ def register(mcp: FastMCP) -> None:
                 ],
                 model=llm_model,
                 temperature=0.2,
-                max_tokens=800,
+                # sarvam-105b's reasoning counts against this; 800 sometimes left no room to answer.
+                max_tokens=4096,
                 metrics=metrics,
             )
+            if not answer:
+                raise RuntimeError("The LLM returned an empty answer. Try again or use fewer files.")
 
         return {
             "answer": answer,

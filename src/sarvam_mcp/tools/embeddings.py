@@ -1,7 +1,7 @@
-"""Embeddings — ``POST /v2/embeddings`` (EmbeddingGemma 2, Provisioned Throughput).
+"""Embeddings — ``POST /v2/embeddings`` (EmbeddingGemma 2).
 
 OpenAI-compatible. One 768-dimension, unit-length float vector per input, in
-input order. Only orgs Sarvam has enabled can call it (others get 404/400).
+input order.
 ``dimensions`` is not supported (400); ``encoding_format`` is ``float`` or
 ``base64`` only. The API does NOT add task prefixes — EmbeddingGemma 2 is
 trained with them, so pass ``task`` to prepend the documented one.
@@ -17,9 +17,8 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
-from sarvam_mcp.http.errors import SarvamAPIError
+from sarvam_mcp._annotations import ADDITIVE
 from sarvam_mcp.observability import measure_tool
-from sarvam_mcp.tools._chat_models import provisioned_access_error
 from sarvam_mcp.tools._common import ready_ctx
 
 EMBEDDINGS_PATH = "/v2/embeddings"
@@ -51,11 +50,11 @@ TASK_PREFIXES: dict[str, str] = {
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_embed",
+        title="Create Text Embeddings",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
-            "Embed text with EmbeddingGemma 2 (POST /v2/embeddings). PROVISIONED THROUGHPUT: enabled "
-            "per organisation — contact Sarvam support (support@sarvam.ai) with your expected "
-            "volume to get access; without it the call returns 404. Returns one 768-dim "
+            "Embed text with EmbeddingGemma 2 (POST /v2/embeddings). Returns one 768-dim "
             "unit-length vector per input, in order. Each string may be up to 8,192 tokens. "
             "Pass `task` to prepend the documented "
             "task prefix (e.g. 'query' for search queries, 'document' for passages to index) — "
@@ -98,20 +97,14 @@ def register(mcp: FastMCP) -> None:
             texts = [prefix + t for t in texts]
 
         with measure_tool() as metrics:
-            try:
-                payload, call = await sc.client.post_json(
-                    EMBEDDINGS_PATH,
-                    json_body={
-                        "model": EMBEDDING_MODEL,
-                        "input": texts,
-                        "encoding_format": encoding_format,
-                    },
-                )
-            except SarvamAPIError as exc:
-                better = provisioned_access_error(exc, EMBEDDING_MODEL)
-                if better is not None:
-                    raise better from exc
-                raise
+            payload, call = await sc.client.post_json(
+                EMBEDDINGS_PATH,
+                json_body={
+                    "model": EMBEDDING_MODEL,
+                    "input": texts,
+                    "encoding_format": encoding_format,
+                },
+            )
             metrics.merge(call)
 
         body = payload if isinstance(payload, dict) else {}

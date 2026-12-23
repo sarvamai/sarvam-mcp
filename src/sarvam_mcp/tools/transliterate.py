@@ -7,6 +7,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, NumeralsFormat, ready_ctx
 
@@ -20,6 +21,8 @@ _TRANSLITERATE_LANGS = frozenset({
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_transliterate",
+        title="Transliterate Text",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Convert text between scripts without translating meaning. "
