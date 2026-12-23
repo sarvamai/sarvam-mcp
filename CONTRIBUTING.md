@@ -96,7 +96,12 @@ This starts the server with the MCP Inspector so you can invoke tools interactiv
 
 ## Releasing
 
-Releases are automated via GitHub Actions. Maintainers bump the version in `pyproject.toml` and either push a `v*-qa` tag or manually trigger the publish workflow.
+Publishing a GitHub Release publishes the package to PyPI. Maintainers:
+
+1. Bump the version in `pyproject.toml` (and in `server.json`) and merge it to `main`.
+2. Publish a GitHub Release from `main` whose tag is that version with a `v`, for example `v0.4.0`.
+
+The workflow stops before publishing if the tag doesn't match the version, the commit isn't on `main`, or a test fails. Prereleases aren't published.
 
 ## Questions?
 
