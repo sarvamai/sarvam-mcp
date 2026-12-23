@@ -8,7 +8,10 @@ they exist to compose, not to reimplement.
 from __future__ import annotations
 
 import base64
+import io
+import re
 import uuid
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,7 @@ from sarvam_mcp._registry import ServerContext
 from sarvam_mcp.audio import StoredAudio
 from sarvam_mcp.observability import CallMetrics, ToolMetrics
 from sarvam_mcp.tools._common import SarvamLLM, resolve_tts_speaker
+from sarvam_mcp.tools.tts import MAX_TEXT_CHARS
 
 
 def _audio_mime(path: Path) -> str:
@@ -82,6 +86,36 @@ async def translate_text(
     return body.get("translated_text", "")
 
 
+def split_for_tts(text: str, limit: int = MAX_TEXT_CHARS) -> list[str]:
+    """Split ``text`` into pieces the TTS API accepts, at sentence ends where possible."""
+    pieces: list[str] = []
+    text = text.strip()
+    while len(text) > limit:
+        window = text[: limit + 1]
+        ends = [m.start() for m in re.finditer(r"(?<=[।॥.!?])\s|\n", window)]
+        ends = ends or [m.start() for m in re.finditer(r"\s", window)]
+        cut = ends[-1] if ends else limit
+        pieces.append(text[:cut].rstrip())
+        text = text[cut:].lstrip()
+    pieces.append(text)
+    # The API rejects a piece with nothing to say, such as a lone "..." or emoji.
+    return [p for p in pieces if any(c.isalnum() for c in p)] or pieces
+
+
+def join_wavs(wavs: list[bytes]) -> bytes:
+    """Join WAV clips that share one format into a single WAV."""
+    if len(wavs) == 1:
+        return wavs[0]
+    out = io.BytesIO()
+    with wave.open(out, "wb") as writer:
+        for i, clip in enumerate(wavs):
+            with wave.open(io.BytesIO(clip), "rb") as reader:
+                if i == 0:
+                    writer.setparams(reader.getparams())
+                writer.writeframes(reader.readframes(reader.getnframes()))
+    return out.getvalue()
+
+
 async def tts_synthesize(
     sc: ServerContext,
     text: str,
@@ -93,24 +127,27 @@ async def tts_synthesize(
     filename_prefix: str = "sv-out",
     metrics: ToolMetrics | None = None,
 ) -> StoredAudio:
-    """Run TTS and persist via the configured audio sink."""
-    body, call = await sc.client.post_json(
-        "/text-to-speech",
-        json_body={
-            "text": text,
-            "language_code": target_language_code,
-            "speaker": resolve_tts_speaker(model, speaker),
-            "speech_sample_rate": speech_sample_rate,
-            "model": model,
-            "enable_preprocessing": True,
-        },
-    )
-    if metrics is not None:
-        metrics.merge(call)
-    audios = body.get("audios") or []
-    if not audios:
-        raise RuntimeError(f"TTS returned no audio. Raw: {body!r}")
-    wav = base64.b64decode(audios[0])
+    """Run TTS and persist via the configured audio sink. Long text takes several requests."""
+    wavs: list[bytes] = []
+    for piece in split_for_tts(text):
+        body, call = await sc.client.post_json(
+            "/text-to-speech",
+            json_body={
+                "text": piece,
+                "language_code": target_language_code,
+                "speaker": resolve_tts_speaker(model, speaker),
+                "speech_sample_rate": speech_sample_rate,
+                "model": model,
+                "enable_preprocessing": True,
+            },
+        )
+        if metrics is not None:
+            metrics.merge(call)
+        audios = body.get("audios") or []
+        if not audios:
+            raise RuntimeError(f"TTS returned no audio. Raw: {body!r}")
+        wavs.append(base64.b64decode(audios[0]))
+    wav = join_wavs(wavs)
     filename = f"{filename_prefix}-{uuid.uuid4().hex[:8]}.wav"
     return await sc.audio_sink.store(wav, filename=filename, mime_type="audio/wav")
 
@@ -122,22 +159,24 @@ async def llm_complete(
     model: SarvamLLM = "sarvam-105b",
     temperature: float = 0.4,
     max_tokens: int = 600,
+    reasoning_effort: str | None = None,
     metrics: ToolMetrics | None = None,
-) -> str:
-    """Run a chat completion and return the assistant text."""
-    body, call = await sc.client.post_json(
-        "/v1/chat/completions",
-        json_body={
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        },
-    )
+) -> tuple[str, bool]:
+    """Run a chat completion, returning (assistant text, whether max_tokens cut it short)."""
+    json_body: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if reasoning_effort is not None:
+        json_body["reasoning_effort"] = reasoning_effort
+    body, call = await sc.client.generate("/v2/chat/completions", json_body=json_body)
     if metrics is not None:
         metrics.merge(call)
     choice = (body.get("choices") or [{}])[0]
-    return ((choice.get("message") or {}).get("content") or "").strip()
+    text = ((choice.get("message") or {}).get("content") or "").strip()
+    return text, choice.get("finish_reason") == "length"
 
 
 def merge(metrics: ToolMetrics, call: CallMetrics) -> None:

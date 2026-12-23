@@ -18,6 +18,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE, READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx
 from sarvam_mcp.tools._uploads import presigned_put_headers
@@ -55,6 +56,8 @@ _MEDIA_MIME = {
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_dubbing_submit",
+        title="Submit Dubbing Job",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Start an official dubbing job (POST /dubbing/jobs) for a video or audio file. "
@@ -155,6 +158,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_dubbing_status",
+        title="Check Dubbing Job",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Poll a dubbing job. live-status reports pipeline progress. "

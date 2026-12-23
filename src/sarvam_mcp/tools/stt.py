@@ -15,6 +15,7 @@ import httpx
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE, READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, ready_ctx, resolve_file_input
 
@@ -64,6 +65,8 @@ InputAudioCodec = Literal[
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_stt_transcribe",
+        title="Transcribe Audio",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Transcribe an audio file in any of 23 Indian languages using Saaras v4.\n\n"
@@ -173,6 +176,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_stt_batch_submit",
+        title="Submit Batch Transcription",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Transcribe a long audio file (>30 s) using the batch job pipeline. "
@@ -376,6 +381,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_stt_batch_status",
+        title="Check Batch Transcription",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Poll the status of a batch transcription job. Returns the transcript "
@@ -417,6 +424,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_stt_batch_download",
+        title="Get Batch Transcripts",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Get fresh presigned download URLs for specific output files of a "
@@ -452,6 +461,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_stt_realtime",
+        title="Transcribe Audio in Realtime",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Transcribe a mono 16-bit WAV (8000 or 16000 Hz) over "

@@ -13,7 +13,7 @@
 
 Corrections to the analysis below: (a) STT **already surfaced** `language_probability` — not a gap; (b) there is **no `/v2/embeddings` in the public OpenAPI spec** (only the changelog mentions `embeddinggemma-2`), so it was not implemented; (c) issues #79, #64, #42 and #21 were already fixed on `main`.
 
-**Done:** pricing + rate-limit tables (§3, §4) · Chat V2 routing + all 10 models · `n` capped at 1 · Responses API · `/v2/models` · Dictate (clip, job submit, job status) · Instant Voice Cloning (create, speak, list, get, delete, watermark) · pronunciation update · TTS `output_audio_codec` + `temperature` · transliterate `spoken_form_numerals_language` fix · Prism `clef` · doc-translate `language_specific_guidelines` + tri-state numerals · dubbing `editor_flow` · `od-IN`→`or-IN` for doc translate/dubbing · 402 quota error · README · issues #59/#73/#20/#16, #80, #74, #70, #86, #125, #83, #48.
+**Done:** pricing + rate-limit tables (§3, §4) · Chat V2 routing + all serverless models · `n` capped at 1 · Responses API · `/v2/models` · Dictate (clip, job submit, job status) · Instant Voice Cloning (create, speak, list, get, delete, watermark) · pronunciation update · TTS `output_audio_codec` + `temperature` · transliterate `spoken_form_numerals_language` fix · Prism `clef` · doc-translate `language_specific_guidelines` + tri-state numerals · dubbing `editor_flow` · `od-IN`→`or-IN` for doc translate/dubbing · 402 quota error · README · issues #59/#73/#20/#16, #80, #74, #70, #86, #125, #83, #48.
 
 **Not done (needs a decision or live testing):** Dictate live WebSocket · voice-clone streaming/WebSocket · Chat/Responses streaming · embeddings · Doc AI `capabilities`/`upload_ids`/`config_id` · TTS default changes (`enable_preprocessing`, sample rate) · realtime STT default model · dubbing `mp3` export value · `language_code` vs `target_language_code` on TTS · batch-STT webhook callback · refreshing `sarvam_code_recommend_model` / snippets for the new APIs.
 
@@ -46,11 +46,10 @@ Source of truth used: `openapi.json`, `openapi-v2.json`, `fern/asyncapi.yml`, `p
 
 ---
 
-## 🔁 Round 3 — Chat Completion V2 + Provisioned Throughput
+## 🔁 Round 3 — Chat Completion V2
 
-Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V2 feature support", "V2 behaviour notes"), `models/open-source/overview.mdx` ("Provisioned Throughput"), `fern/overrides-v2.yml` (the effective V2 spec text), `openapi-v2.json`.
+Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V2 feature support", "V2 behaviour notes"), `models/open-source/overview.mdx`, `fern/overrides-v2.yml` (the effective V2 spec text), `openapi-v2.json`.
 
-- **Provisioned Throughput = contact Sarvam support.** `deepseekv4-pro`, `kimi-k3.1-pro` (chat/Responses), `clef` (Decisions) and `embeddinggemma-2` (embeddings) are set up per workload and enabled per organisation. Without access `deepseekv4-pro` returns 400 ("…not enabled for your organisation", still listed in `GET /v2/models`); the rest return 404 and are not listed.
 - `sarvam-105b-conversations` **is** served on V2 and Responses (reasoning level accepted but ignored). An earlier note in this file that called it V1-only was wrong.
 - V2 was reachable only as a side effect of `sarvam_tools_llm_complete` routing; it now has its own tool, `sarvam_tools_chat_v2_complete`.
 
@@ -91,8 +90,8 @@ Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V
 | Chat V1 (legacy) | `/v1/chat/completions` | `llm_complete` | ⚠️ only legacy endpoint |
 | **Chat V2** | `POST /v2/chat/completions` | — | ❌ |
 | **Responses API** | `POST /v2/responses` (+ stream) | — | ❌ |
-| **Embeddings** | `POST /v2/embeddings` (`embeddinggemma-2`, provisioned) | — | ❌ |
-| Decisions (Prism) | `POST /v2/systemone` | `prism_decide` | ⚠️ `sarvam-prism` hard-coded; docs also accept `clef` (provisioned, images, 65,536 tokens) |
+| **Embeddings** | `POST /v2/embeddings` (`embeddinggemma-2`) | — | ❌ |
+| Decisions (Prism) | `POST /v2/systemone` | `prism_decide` | ⚠️ `sarvam-prism` hard-coded; docs also accept `clef` (images, 65,536 tokens) |
 | Models list | `GET` List/Get Models V2 | — | ❌ (would let the MCP self-discover models) |
 | Document AI | parse / extract / classify / split / status | `vision_*` | ⚠️ see §6 |
 | Doc AI capabilities | `GET /doc-ai/v1/capabilities` | — | ❌ (returns live limits — would fix the stale-limits problem) |
@@ -134,14 +133,9 @@ Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V
 | `gemma4` (Gemma 4 31B) | Serverless | GA 2026-10-22 |
 | `deepseekv4.1-flash-1017` | Serverless (intro pricing) | GA 2026-10-30; price cut 2026-11-07 |
 | `deepseekv4.1-flash-1017-interactive` | Serverless | New 2026-11-07, >200 tok/s |
-| `deepseekv4-pro` | Provisioned Throughput | 2026-10-20 |
-| `kimi-k3.1-pro` | Provisioned Throughput | 2026-11-06 (replaces `kimi-k3`) |
-| `qwen38-27b` | Serverless (was Provisioned Throughput until the 2026-12 docs; live-confirmed 2026-12-03) | 2026-11-06 |
-| `clef` | Provisioned Throughput (decision model) | 2026-11-06 |
-| `embeddinggemma-2` | Provisioned Throughput | 2026-11-06 |
-| `kimi-k3`, `mimo-v2.6-flash`, `mimo-v2.6-pro` | **No longer offered** | 2026-11-06 |
-
-Provisioned models return 400 (`deepseekv4-pro`) or 404 (the rest) when the org lacks access — the MCP should translate that into a clear "ask Sarvam for access" message.
+| `qwen38-27b` | Serverless | 2026-11-06 |
+| `clef` | Serverless (decision model) | 2026-11-06 |
+| `embeddinggemma-2` | Serverless | 2026-11-06 |
 
 ---
 
@@ -188,8 +182,6 @@ Exhausted credits return **402 `insufficient_quota_error`** (separate from 429).
 | `gemma4` | 35 | 10 | 90 |
 | `deepseekv4.1-flash-1017` | 14 | 0.25 | 55 |
 | `deepseekv4.1-flash-1017-interactive` | 25 | 0.5 | 105 |
-| `deepseekv4-pro` | 115 | 4 | 350 |
-| `kimi-k3.1-pro` | 200 | 20 | 950 |
 | `qwen38-27b` | 18 | 5 | 230 |
 | `clef` | 20 | — | input only |
 | `embeddinggemma-2` | 2 | — | input only |
@@ -267,7 +259,7 @@ Current MCP: `RATE_LIMITS` = 60 / 300 / 5000 req/min. The 300 for `/translate` c
 | Missing params | `top_k`, `repetition_penalty`, `parallel_tool_calls`, `stream_options`, `logprobs`/`top_logprobs`, `developer` role, `x-session-affinity` header, image input (inline `data:` URIs only) | ❌ |
 | Request body limit | 10,485,760 bytes | — |
 | New errors | 402, 413, 502 `model_call_failed`, 503 `model_overloaded` | 402 unmapped |
-| `reasoning_effort` per model | `kimi-k3.1-pro` rejects `none`; `glm5.3` default max | 🔎 Chat V2 page and Responses page disagree on whether literal `"max"` is accepted on `glm5.3` |
+| `reasoning_effort` per model | `glm5.3` rejects `none`, default max | 🔎 Chat V2 page and Responses page disagree on whether literal `"max"` is accepted on `glm5.3` |
 | `_data.py` note "`reasoning_effort` default medium" | | stale for V2 |
 
 ### Translate / Transliterate
@@ -348,7 +340,7 @@ Billing: per minute incl. silence; failed or degraded calls are not billed.
 | 2026-11-11 | Voice Agents | Experiments (beta); **Bulbul V3 EOL on Voice Agents → Nov 25** | 🔎 two docs entries conflict (Nov 10 vs 25) |
 | 2026-11-09 | Model APIs | Voice-cloning watermark detection | ❌ §8 |
 | 2026-11-07 | Model APIs | deepseek price cut; `-interactive` variant; **`n>1` → 400** | ⚠️ §5, §3 |
-| 2026-11-06 | Model APIs | `remove_background_noise`; Serverless vs Provisioned labels; kimi-k3.1-pro, qwen38-27b, clef, embeddinggemma-2; kimi-k3 & mimo removed | ❌ §2 |
+| 2026-11-06 | Model APIs | `remove_background_noise`; qwen38-27b, clef, embeddinggemma-2 | ❌ §2 |
 | 2026-10-30 | Model APIs | deepseekv4.1-flash GA, 1,048,576 ctx | ❌ |
 | 2026-10-26 | Model APIs | voice-clone `language_code` optional | ❌ |
 | 2026-10-22 | Model APIs | GLM-5.3, Gemma 4, DeepSeek V4.1 Flash, Responses API GA | ❌ |
@@ -364,7 +356,7 @@ Billing: per minute incl. silence; failed or degraded calls are not billed.
 
 1. **Staleness guard.** `_data.py` header says "Last verified 2026-10-06", pricing "2026-04-27". Add a test that fails when these dates are >30 days old, and/or fetch `https://docs.sarvam.ai/openapi.json` in CI and diff model enums, `n`, `reasoning_effort`, etc. Docs publish `openapi.json` and `asyncapi.json`; both are machine-readable.
 2. **Use `/doc-ai/v1/capabilities` and `List Models V2` at runtime** to report live limits/models instead of hard-coded text.
-3. **Map 402** → `SarvamQuotaError` with a "top up credits at the dashboard" hint; map provisioned-model 400/404 → "ask Sarvam for access".
+3. **Map 402** → `SarvamQuotaError` with a "top up credits at the dashboard" hint.
 4. **Retry policy:** `RETRYABLE_STATUS` = 500/502/503/504 ✅; docs recommend exponential backoff on 429 + 503 — confirm 429 uses `Retry-After`.
 5. **`sarvam_code_recommend_model`** (documented in the official MCP page) must learn the new LLMs, Dictate, and voice cloning.
 6. **`sarvam_code_snippet`** — add snippets for Chat V2, Responses, Dictate, voice cloning; the Python SDK minimum versions cited in docs (`sarvamai>=0.1.45` Py / `>=1.1.18` TS for noise removal; keyterms `>=0.1.33a1`).

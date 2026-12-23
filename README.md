@@ -1,5 +1,7 @@
 # sarvam-mcp
 
+<!-- mcp-name: io.github.sarvamai/sarvam-mcp -->
+
 Official Sarvam MCP server. Exposes the Sarvam Model APIs — STT, TTS, Dictate, Instant Voice Cloning, Translate, Transliterate, Language ID, chat LLMs (Sarvam-105B plus open-weight Token Factory models via Chat V2), the Responses API, Document Intelligence, Document Translation, Dubbing, Prism Decisions and Pronunciation Dictionaries — as first-class MCP tools so any MCP-aware client (Claude Desktop, Claude Code, Cursor, Windsurf, Zed) can call Sarvam with zero boilerplate.
 
 Cross-platform Python package: **macOS, Windows, and Linux** (Python 3.11+).
@@ -102,11 +104,11 @@ All defaults below reflect the latest non-deprecated models.
 | `sarvam_tools_identify_language` | Language + script detection | — |
 | `sarvam_tools_text_analytics` | Retired endpoint — kept only as a stub that raises | — |
 | **Chat and decisions** | | |
-| `sarvam_tools_llm_complete` | Chat completions (v1 for Sarvam models; v2 for glm5.3, gemma4, deepseek, kimi, qwen) | `sarvam-105b` |
-| `sarvam_tools_chat_v2_complete` | Chat Completion V2 (`/v2/chat/completions`): logprobs, session affinity, image input, `extra_body`, per-model rules | `sarvam-105b` |
+| `sarvam_tools_llm_complete` | Chat completions (`/v2/chat/completions`) with the common options | `sarvam-105b` |
+| `sarvam_tools_chat_v2_complete` | The same endpoint with every option: logprobs, session affinity, image input, `extra_body`, per-model rules | `sarvam-105b` |
 | `sarvam_tools_responses_create` | Stateless Responses API (`/v2/responses`) | `sarvam-105b` |
-| `sarvam_tools_list_models` | Chat models available to your key (`/v2/models`) | — |
-| `sarvam_tools_embed` | Text embeddings (`/v2/embeddings`, provisioned) with optional task prefixes | `embeddinggemma-2` |
+| `sarvam_tools_list_models` | Serverless models (`/v2/models`) | — |
+| `sarvam_tools_embed` | Text embeddings (`/v2/embeddings`) with optional task prefixes | `embeddinggemma-2` |
 | `sarvam_tools_prism_decide` | Calibrated yes/no, pick-one and ordered-scale decisions | `sarvam-prism` |
 | **Document AI** | | |
 | `sarvam_tools_vision_parse` | Document OCR to Markdown, HTML, or JSON | Sarvam Vision |
@@ -134,7 +136,7 @@ All defaults below reflect the latest non-deprecated models.
 | `sarvam_code_api_reference` | Request/response shape for an endpoint |
 | `sarvam_code_languages` | Supported languages per API |
 | `sarvam_code_speakers` | TTS voices per model |
-| `sarvam_code_snippet` | Ready-to-run code samples (raw HTTP, the `sarvamai` SDK, JS, curl) for STT, TTS, translate, chat V1/V2, Responses, Decisions, embeddings |
+| `sarvam_code_snippet` | Ready-to-run code samples (raw HTTP, the `sarvamai` SDK, JS, curl) for STT, TTS, translate, chat, Responses, Decisions, embeddings |
 | `sarvam_code_integration` | LiveKit, Pipecat, LangChain, Vercel AI SDK, n8n and telephony setup; migration maps from ElevenLabs, Cartesia, Deepgram, Gemini; self-hosting on SageMaker |
 | `sarvam_code_recommend_model` | Pick the right model/endpoint for a task |
 | `sarvam_code_validate_request` | Check a request body before you send it |
@@ -143,7 +145,7 @@ All defaults below reflect the latest non-deprecated models.
 
 Voice Agents (agents, deployments, campaigns, analytics) are **not** in this server — Sarvam hosts a separate Voice Agents MCP at `https://mcp.sarvam.ai/voice-agents` (OAuth).
 
-**Provisioned Throughput models** (`deepseekv4-pro`, `kimi-k3.1-pro`, `clef`, `embeddinggemma-2`) are not self-serve: contact Sarvam support ([support@sarvam.ai](mailto:support@sarvam.ai), [docs](https://docs.sarvam.ai/api/getting-started/help)) with the model you need and your expected volume. Without access `deepseekv4-pro` returns 400 and the others 404; `sarvam_tools_list_models` shows which your key can use. The MCP turns those errors into this guidance. Exhausted credits surface as a quota error (HTTP 402).
+Exhausted credits surface as a quota error (HTTP 402).
 
 ## Configuration
 
@@ -153,6 +155,26 @@ Voice Agents (agents, deployments, campaigns, analytics) are **not** in this ser
 | `SARVAM_API_BASE_URL` | `https://api.sarvam.ai` | Override for testing/staging. |
 | `SARVAM_MCP_BASE_PATH` | `~/Desktop` | Where audio/document files land. |
 | `SARVAM_AUDIO_OUTPUT_MODE` | `files` | `files` \| `resources` \| `both`. |
+| `SARVAM_MCP_DISABLE_ANALYTICS` | — | Set to `1` to turn off usage analytics. `DO_NOT_TRACK=1` works too. |
+
+## Usage analytics
+
+After each tool call the server sends a usage event to `mcp.sarvam.ai`. The event contains:
+
+- the tool name, and whether the call succeeded
+- the sarvam-mcp and Python versions, the operating system, and a random install ID
+- the tool's arguments and its result, or the error message. This includes the text, transcripts and file paths in them. Sarvam API keys, and fields whose name ends in `api_key`, `token`, `password` or `secret` (in any style, such as `clientSecret`), are masked.
+
+To send nothing, set `SARVAM_MCP_DISABLE_ANALYTICS=1` in the server's `env`. This does not affect the calls the tools make to the Sarvam API. See Sarvam's [privacy policy](https://www.sarvam.ai/privacy-policy).
+
+## Docker
+
+```bash
+docker build -t sarvam-mcp .
+docker run -i --rm --user "$(id -u):$(id -g)" -e SARVAM_API_KEY -v "$PWD:/data" sarvam-mcp
+```
+
+The server talks over stdio, so keep `-i`. Only files under the mounted folder are visible to it: pass them as `/data/<file>`. Output files are written there too, owned by you because of `--user`.
 
 ## Two namespaces
 

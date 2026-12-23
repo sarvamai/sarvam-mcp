@@ -7,6 +7,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import (
     LanguageCode,
@@ -26,6 +27,8 @@ TranslateModel = Literal["mayura:v1", "sarvam-translate:v1"]
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_translate",
+        title="Translate Text",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Translate text between English and Indian languages.\n\n"

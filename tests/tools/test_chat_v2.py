@@ -1,13 +1,14 @@
-"""Chat Completion V2 tool, Responses validation, model listing and Provisioned Throughput access."""
+"""Chat Completion V2 tool, Responses validation and model listing."""
 
 from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 from fastmcp.exceptions import ToolError
 
-from sarvam_mcp.tools import chat_v2, embeddings, models, prism, responses
+from sarvam_mcp.tools import chat_v2, llm, models, prism, responses
 from tests.tools.conftest import call_tool
 
 URL = "https://api.sarvam.ai/v2/chat/completions"
@@ -69,10 +70,10 @@ async def test_v2_session_affinity_header_and_warning(make_server, httpx_mock):
     ("kwargs", "match"),
     [
         ({"model": "glm5.3", "reasoning_effort": "none"}, "cannot turn thinking off"),
-        ({"model": "kimi-k3.1-pro", "reasoning_effort": "none"}, "cannot turn thinking off"),
+        ({"model": "glm5.3-flash", "reasoning_effort": "none"}, "cannot turn thinking off"),
         ({"model": "glm5.3", "logprobs": True}, "does not support logprobs"),
         (
-            {"model": "kimi-k3.1-pro", "top_logprobs": 3, "logprobs": True},
+            {"model": "glm5.3", "top_logprobs": 3, "logprobs": True},
             "does not support logprobs",
         ),
         ({"model": "gemma4", "top_logprobs": 3}, "needs|only with logprobs|logprobs=True"),
@@ -105,7 +106,7 @@ async def test_v2_session_affinity_header_and_warning(make_server, httpx_mock):
         ),
         (
             {
-                "model": "deepseekv4-pro",
+                "model": "glm5.3",
                 "messages": [
                     {
                         "role": "user",
@@ -141,43 +142,46 @@ async def test_v2_qwen_structured_output_with_thinking_off_is_allowed(make_serve
     assert json.loads(httpx_mock.get_requests()[0].content)["reasoning_effort"] == "none"
 
 
-@pytest.mark.parametrize(
-    ("model", "status", "text"),
-    [
-        (
-            "deepseekv4-pro",
-            400,
-            "This model runs on Provisioned Throughput and is not enabled for your organisation",
-        ),
-        ("kimi-k3.1-pro", 404, "model not found"),
-    ],
-)
-async def test_provisioned_model_without_access_says_contact_support(
-    make_server, httpx_mock, model, status, text
-):
-    httpx_mock.add_response(url=URL, status_code=status, json={"error": {"message": text}})
-    with pytest.raises(ToolError) as err:
-        await _chat(make_server, model=model, messages=MSG)
-    msg = str(err.value)
-    assert (
-        "Provisioned Throughput" in msg and "support@sarvam.ai" in msg and "expected volume" in msg
-    )
-
-
-async def test_ordinary_400_on_provisioned_model_is_not_rewritten(make_server, httpx_mock):
-    httpx_mock.add_response(
-        url=URL, status_code=400, json={"error": {"message": "top_p must be > 0"}}
-    )
-    with pytest.raises(ToolError) as err:
-        await _chat(make_server, model="deepseekv4-pro", messages=MSG)
-    assert "support@sarvam.ai" not in str(err.value)
-
-
 async def test_serverless_404_is_not_rewritten(make_server, httpx_mock):
     httpx_mock.add_response(url=URL, status_code=404, json={"error": {"message": "unknown model"}})
     with pytest.raises(ToolError) as err:
         await _chat(make_server, model="glm5.3", messages=MSG)
     assert "support@sarvam.ai" not in str(err.value)
+
+
+@pytest.mark.parametrize(
+    ("module", "tool", "args", "sent"),
+    [
+        (chat_v2, "sarvam_tools_chat_v2_complete", {}, ("high", 16384)),
+        (llm, "sarvam_tools_llm_complete", {}, ("high", 16384)),
+        (responses, "sarvam_tools_responses_create", {}, ("high", 16384)),
+        (chat_v2, "sarvam_tools_chat_v2_complete", {"reasoning_effort": "low", "max_tokens": 9}, ("low", 9)),
+        (chat_v2, "sarvam_tools_chat_v2_complete", {"model": "gemma4"}, (None, None)),
+    ],
+)
+async def test_glm53_empty_answer_defaults_are_replaced(make_server, httpx_mock, module, tool, args, sent):
+    httpx_mock.add_response(json={**OK, "output": []})
+    prompt = {"input": "hi"} if module is responses else {"messages": MSG}
+    await call_tool(make_server(module), tool, **{"model": "glm5.3", **prompt, **args})
+    body = json.loads(httpx_mock.get_requests()[0].content)
+    effort = body.get("reasoning_effort") or body.get("reasoning", {}).get("effort")
+    assert (effort, body.get("max_tokens") or body.get("max_output_tokens")) == sent
+
+
+async def test_long_generation_waits_and_is_not_resent_after_a_timeout(make_server, httpx_mock):
+    httpx_mock.add_exception(httpx.ReadTimeout("slow"))
+    with pytest.raises(ToolError, match="ReadTimeout"):
+        await _chat(make_server, model="glm5.3", messages=MSG)
+    (request,) = httpx_mock.get_requests()
+    assert request.extensions["timeout"]["read"] == 600
+
+
+async def test_responses_explains_an_empty_incomplete_reply(make_server, httpx_mock):
+    httpx_mock.add_response(json={"output": [], "status": "incomplete"})
+    out = await call_tool(
+        make_server(responses), "sarvam_tools_responses_create", input="hi", model="glm5.3"
+    )
+    assert "before any visible text" in out["warning"]
 
 
 # ---- Responses ------------------------------------------------------------
@@ -188,7 +192,7 @@ async def test_serverless_404_is_not_rewritten(make_server, httpx_mock):
     [
         ({"model": "glm5.3", "reasoning_effort": "max"}, "accepts reasoning effort"),
         ({"model": "gemma4", "reasoning_effort": "max"}, "accepts reasoning effort"),
-        ({"model": "kimi-k3.1-pro", "reasoning_effort": "none"}, "accepts reasoning effort"),
+        ({"model": "glm5.3-flash", "reasoning_effort": "none"}, "accepts reasoning effort"),
         ({"model": "glm5.3", "top_k": 3}, "top_k"),
         ({"model": "gemma4", "top_logprobs": 2}, "rejects logprobs"),
         ({"model": "sarvam-105b", "tool_choice": "required"}, "at least one tool"),
@@ -202,7 +206,7 @@ async def test_responses_per_model_rules(make_server, httpx_mock, kwargs, match)
     assert httpx_mock.get_requests() == []
 
 
-async def test_responses_logprobs_include_and_provisioned_hint(make_server, httpx_mock):
+async def test_responses_logprobs_include(make_server, httpx_mock):
     httpx_mock.add_response(
         url="https://api.sarvam.ai/v2/responses", json={"output": [], "status": "completed"}
     )
@@ -220,58 +224,34 @@ async def test_responses_logprobs_include_and_provisioned_hint(make_server, http
         "effort": "none"
     }
     assert "max_output_tokens" in out["warning"]
-    httpx_mock.add_response(
-        url="https://api.sarvam.ai/v2/responses", status_code=404, json={"error": {"message": "nf"}}
-    )
-    with pytest.raises(ToolError, match="support@sarvam.ai"):
-        await call_tool(
-            make_server(responses), "sarvam_tools_responses_create", input="hi", model="kimi-k3.1-pro"
-        )
-
-
-# ---- Prism clef / embeddings provisioned hint -----------------------------
-
-
-async def test_clef_and_embeddings_404_say_contact_support(make_server, httpx_mock):
-    httpx_mock.add_response(
-        url="https://api.sarvam.ai/v2/systemone", status_code=404, json={"error": {"message": "nf"}}
-    )
-    with pytest.raises(ToolError, match="support@sarvam.ai"):
-        await call_tool(
-            make_server(prism),
-            "sarvam_tools_prism_decide",
-            state="x",
-            model="clef",
-            questions={"q": {"type": "noul", "instructions": "yes?"}},
-        )
-    httpx_mock.add_response(
-        url="https://api.sarvam.ai/v2/embeddings",
-        status_code=404,
-        json={"error": {"message": "nf"}},
-    )
-    with pytest.raises(ToolError, match="Provisioned Throughput"):
-        await call_tool(make_server(embeddings), "sarvam_tools_embed", input="x")
 
 
 # ---- model listing --------------------------------------------------------
 
 
-async def test_list_models_reports_provisioned_models_without_access(make_server, httpx_mock):
+async def test_list_models_shows_only_models_every_key_can_use(make_server, httpx_mock):
     httpx_mock.add_response(
         url="https://api.sarvam.ai/v2/models",
-        json={
-            "object": "list",
-            "data": [
-                {"id": "glm5.3", "access": "standard"},
-                {"id": "deepseekv4-pro", "access": "provisioned"},
-            ],
-        },
+        json={"data": [{"id": "glm5.3", "access": "standard"}, {"id": "x", "access": "provisioned"}]},
     )
     out = await call_tool(make_server(models), "sarvam_tools_list_models")
-    missing = {m["model"] for m in out["provisioned_without_access"]}
-    assert missing == {"kimi-k3.1-pro", "clef", "embeddinggemma-2"}
-    assert "support@sarvam.ai" in out["how_to_get_access"]
-    assert "400" in out["deepseekv4-pro_note"]
+    assert [m["id"] for m in out["models"]] == ["glm5.3"] and out["count"] == 1
+    assert "provisioned" not in json.dumps(out)
+
+
+def test_every_selectable_model_is_serverless():
+    from sarvam_mcp.tools import _chat_models, _common
+
+    offered = {*_chat_models.V2ChatModel.__args__, *_common.ChatModel.__args__, *prism.PrismModel.__args__}
+    assert offered <= _chat_models.SERVERLESS_MODELS
+
+
+async def test_list_models_hides_a_non_serverless_model_by_id(make_server, httpx_mock):
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/v2/models/x", json={"id": "x", "access": "provisioned"}
+    )
+    with pytest.raises(ToolError, match="not a serverless model"):
+        await call_tool(make_server(models), "sarvam_tools_list_models", model_id="x")
 
 
 async def test_list_models_single_model(make_server, httpx_mock):
