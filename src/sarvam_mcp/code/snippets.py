@@ -199,7 +199,7 @@ def _recommend(task: str) -> dict[str, Any]:
             endpoint="/text-to-speech",
             why=(
                 "Indic text → speech. bulbul:v4-flash is the latest model and the docs' "
-                "recommendation for new integrations: 222 persona voices "
+                "recommendation for new integrations: 261 persona voices "
                 "(`<voice>_<lang>_<style>`, e.g. 'simran_en_customer'), lower price than v3. "
                 "bulbul:v3 (37 short-name voices, default 'shubh') remains the API default when "
                 "`model` is omitted. Speaker IDs are model-specific."
