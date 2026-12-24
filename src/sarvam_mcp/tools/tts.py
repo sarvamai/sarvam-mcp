@@ -69,7 +69,7 @@ def register(mcp: FastMCP) -> None:
             "(mature male), `tanya` / `suhani` (young female).\n"
             "  • bulbul:v4-flash — persona IDs `<voice>_<lang>_<style>`, default "
             "`shubh_enhi_ads`, e.g. `simran_en_customer`, `aparna_hi_customer`, "
-            "`ritu_hi_customer`. 222 voice IDs (Assamese voices are not included — contact "
+            "`ritu_hi_customer`. 261 voice IDs (Assamese voices are not included — contact "
             "Sarvam for access); use sarvam_code_speakers('bulbul:v4-flash') for the full list. "
             "Native-script text works best (romanised Indic degrades quality).\n\n"
             "The audio file is written under SARVAM_MCP_BASE_PATH (default ~/Desktop)."

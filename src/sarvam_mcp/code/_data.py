@@ -87,7 +87,7 @@ V3_SPEAKERS = [
     "mohit", "kavitha", "rehan", "soham", "rupali",
 ]
 
-# bulbul:v4-flash persona IDs, `<voice>_<lang>_<style>` (222 IDs, matching
+# bulbul:v4-flash persona IDs, `<voice>_<lang>_<style>` (261 IDs, matching
 # docs.sarvam.ai; re-verified against the live API on 2026-10-06 after Sarvam
 # renamed bappa_bn_conversation -> arnab_bn_conversation and vetri_ta_* ->
 # aravind_ta_*). The live API also lists 2 Assamese (`as`) personas; they
@@ -169,6 +169,18 @@ V4_FLASH_SPEAKERS = [
     "chirag_hi_social", "girish_hi_devotional", "mukul_hi_ads",
     "mukul_hi_suspense", "suman_hi_companion", "vaibhav_hi_social",
     "vandana_hi_ecomm", "vipul_hi_social", "mukul_mr_stories",
+    # Added 2026-12-23 (docs PR #906): 39 Odia, Malayalam, Telugu, Kannada and
+    # Tamil personas — see docs.sarvam.ai voice catalog.
+    "anagha_ml_companion", "arun_ta_customer", "ashis_or_customer", "barsha_or_stories",
+    "bindu_te_customer", "charan_te_companion", "chiranjeevi_te_stories", "darshan_kn_customer",
+    "debasish_or_narration", "hamsa_kn_narration", "harika_te_stories_dramatic", "ilango_ta_customer",
+    "ipsita_or_customer", "jyotirmayee_or_edtech", "lavanya_te_narration", "manas_or_customer",
+    "manjunath_kn_ivr", "meenakshi_ta_narration", "midhun_ml_companion", "mounika_te_narration",
+    "nila_ta_customer", "nimisha_ml_companion", "niranjan_or_companion", "prajwal_kn_narration",
+    "prasanta_or_documentary", "rashmita_or_companion", "raviteja_te_narration", "sahana_kn_customer",
+    "senthil_ta_documentary", "snigdha_or_customer", "soumya_or_stories", "spoorthi_kn_customer",
+    "sravani_te_companion", "sreejith_ml_customer", "srinath_te_customer", "subhashree_or_customer",
+    "thenmozhi_ta_customer", "venkat_te_narration", "yashas_kn_sales",
 ]
 
 SPEAKERS_BY_MODEL: dict[str, list[str]] = {
@@ -238,7 +250,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "text":                 "str, required — text to synthesize, max 2500 characters",
             "inputs":               "list[str] (legacy alternative to `text`) — each item max 500 characters; prefer `text`",
             "language_code":        "str, required — one of the 11 TTS codes (documented field name; the older `target_language_code` spelling appears in existing code)",
-            "speaker":              "str, optional — defaults to 'shubh' (bulbul:v3) / 'shubh_enhi_ads' (bulbul:v4-flash); must match the chosen model. v4-flash has no ml-IN/od-IN personas: any persona speaks them when language_code is set",
+            "speaker":              "str, optional — defaults to 'shubh' (bulbul:v3) / 'shubh_enhi_ads' (bulbul:v4-flash); must match the chosen model. v4-flash has dedicated personas for all 11 languages, including ml-IN and od-IN (added 2026-12-23); the language tag in a persona ID is not a restriction, so any persona speaks any supported language_code",
             "model":                "str — 'bulbul:v3' (default) | 'bulbul:v4-flash'",
             "speech_sample_rate":   "int, default 22050 — REST: 8000|16000|22050|24000|32000|44100|48000; streaming: 8000|16000|22050|24000 only",
             "output_audio_codec":   "str (optional) — wav (default) | mp3 | aac | flac | linear16 | mulaw | alaw | opus (opus needs 8000/16000/24000/48000 Hz; 22050 -> 400). HTTP stream default is mp3",

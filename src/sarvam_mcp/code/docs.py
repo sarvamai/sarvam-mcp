@@ -114,7 +114,7 @@ def register(mcp: FastMCP) -> None:
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "List TTS speakers compatible with a given model tag. Speaker IDs are "
             "model-specific: bulbul:v3 has 37 short-name voices; bulbul:v4-flash has "
-            "222 persona IDs (`<voice>_<lang>_<style>`; Assamese voices are not "
+            "261 persona IDs (`<voice>_<lang>_<style>`; Assamese voices are not "
             "included — contact Sarvam for access). Returns each speaker with a "
             "brief tone hint where available."
         ),
