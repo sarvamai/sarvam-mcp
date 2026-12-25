@@ -132,9 +132,18 @@ def register(mcp: FastMCP) -> None:
                 "(400) by saaras:v3."
             ),
         ),
+        language_hints: list[str] | None = Field(
+            default=None,
+            description=(
+                "saaras:v4 only, with language_code='unknown' (auto-detect). Languages "
+                "the audio is likely in, e.g. ['hi-IN', 'en-IN']. A hint, not a filter: "
+                "the model moves to a listed language only when it is a close second."
+            ),
+        ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_language_hints(language_hints, model, language_code)
         _check_timestamp_granularity(timestamp_granularity, model, mode)
         async with resolve_file_input(
             file_path=audio_path, file_base64=audio_base64,
@@ -156,6 +165,8 @@ def register(mcp: FastMCP) -> None:
                         data["timestamp_granularity"] = timestamp_granularity
                     if keyterms and model == "saaras:v4":
                         data["keyterms"] = json.dumps(keyterms)
+                    if language_hints and model == "saaras:v4":
+                        data["language_hints"] = json.dumps(language_hints)
                     payload, call = await sc.client.post_multipart(
                         STT_PATH, data=data, files=files
                     )
@@ -165,6 +176,7 @@ def register(mcp: FastMCP) -> None:
             "transcript": payload.get("transcript", ""),
             "language_code": payload.get("language_code"),
             "language_probability": payload.get("language_probability"),
+            "hint_applied": payload.get("hint_applied"),
             "diarized_transcript": payload.get("diarized_transcript"),
             "timestamps": payload.get("timestamps"),
             **_timestamp_lists(payload),
@@ -234,6 +246,13 @@ def register(mcp: FastMCP) -> None:
                 "to bias recognition toward. Rejected (400) by saaras:v3."
             ),
         ),
+        language_hints: list[str] | None = Field(
+            default=None,
+            description=(
+                "saaras:v4 only, with automatic language detection. Languages the "
+                "audio is likely in, e.g. ['hi-IN', 'en-IN']. A hint, not a filter."
+            ),
+        ),
         callback_url: str | None = Field(
             default=None,
             description=(
@@ -248,6 +267,7 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_language_hints(language_hints, model, language_code)
         _check_timestamp_granularity(timestamp_granularity, model, mode)
         async with resolve_file_input(
             file_path=audio_path, file_base64=audio_base64,
@@ -269,6 +289,8 @@ def register(mcp: FastMCP) -> None:
                     job_params["num_speakers"] = num_speakers
                 if keyterms and model == "saaras:v4":
                     job_params["keyterms"] = keyterms
+                if language_hints and model == "saaras:v4":
+                    job_params["language_hints"] = language_hints
                 job_params = {k: v for k, v in job_params.items() if v is not None}
 
                 create_body: dict[str, Any] = {"job_parameters": job_params}
@@ -368,6 +390,7 @@ def register(mcp: FastMCP) -> None:
             "job_state": status_resp.get("job_state"),
             "transcript": transcript or "",
             "language_code": result.get("language_code"),
+            "hint_applied": result.get("hint_applied"),
             "diarized_transcript": result.get("diarized_transcript"),
             "timestamps": result.get("timestamps"),
             **_timestamp_lists(result),
@@ -480,9 +503,17 @@ def register(mcp: FastMCP) -> None:
         keyterms: list[str] | None = Field(
             default=None, description="Saaras v4 only. Up to 50 terms."
         ),
+        language_hints: list[str] | None = Field(
+            default=None,
+            description=(
+                "saaras:v4 only, with language_code='unknown' (auto). Languages the "
+                "audio is likely in, e.g. ['hi-IN', 'en-IN']. A hint, not a filter."
+            ),
+        ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
         _check_keyterms(keyterms, model)
+        _check_language_hints(language_hints, model, language_code)
         path = Path(audio_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"Audio file not found: {path}")
@@ -499,6 +530,8 @@ def register(mcp: FastMCP) -> None:
         }
         if keyterms and model == "saaras:v4":
             params["keyterms"] = json.dumps(keyterms)
+        if language_hints and model == "saaras:v4":
+            params["language_hints"] = json.dumps(language_hints)
         ws_url = _ws_url(sc.config.base_url, STT_REALTIME_PATH, params)
 
         finals: list[dict[str, Any]] = []
@@ -573,6 +606,21 @@ def _check_keyterms(keyterms: list[str] | None, model: str) -> None:
     too_long = [term for term in keyterms if len(term) > 64]
     if too_long:
         raise ValueError(f"keyterms must be 64 characters or fewer: {too_long[:3]}")
+
+
+def _check_language_hints(
+    language_hints: list[str] | None, model: str, language_code: str | None
+) -> None:
+    """Mirror the API's 400s for language_hints before uploading audio."""
+    if not language_hints:
+        return
+    if model != "saaras:v4":
+        raise ValueError("language_hints are supported only on saaras:v4.")
+    if language_code and language_code not in ("unknown", "auto"):
+        raise ValueError(
+            "language_hints need automatic language detection — leave "
+            "language_code unset, 'unknown' or 'auto'."
+        )
 
 
 def _output_filenames(status: dict[str, Any]) -> list[str]:
