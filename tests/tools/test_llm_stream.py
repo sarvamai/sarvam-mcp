@@ -119,6 +119,22 @@ def test_assemble_tolerates_comments_events_and_missing_done():
     assert assemble_sse_chat(raw)["choices"][0]["message"]["content"] == "ok"
 
 
+@pytest.mark.parametrize("eol", ["\n", "\r\n", "\r"])
+def test_assemble_joins_multi_line_data_events(eol):
+    raw = eol.join([
+        'data: {"choices":[{"index":0,', 'data: "delta":{"content":"one"}}]}', "",
+        'data: {"choices":[{"index":0,"delta":{"content":" two"},"finish_reason":"stop"}]}', "",
+        "data: [DONE]", "", "",
+    ])
+    assert assemble_sse_chat(raw)["choices"][0]["message"]["content"] == "one two"
+
+
+def test_assemble_keeps_unescaped_unicode_line_separators():
+    chunk = {"choices": [{"index": 0, "delta": {"content": "a\u2028b\x85c"}}]}
+    raw = f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode()
+    assert assemble_sse_chat(raw)["choices"][0]["message"]["content"] == "a\u2028b\x85c"
+
+
 def test_assemble_raises_on_error_chunk():
     raw = _sse({"error": {"message": "model_overloaded", "request_id": "r-1"}}, done=False)
     with pytest.raises(SarvamAPIError, match="model_overloaded") as exc:

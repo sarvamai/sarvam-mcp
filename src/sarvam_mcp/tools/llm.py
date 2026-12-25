@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Iterator
 from typing import Any, Literal
 
 from fastmcp import Context, FastMCP
@@ -269,6 +271,25 @@ def register(mcp: FastMCP) -> None:
         return result
 
 
+def _iter_sse_data(text: str) -> Iterator[str]:
+    """Yield each event's data; consecutive ``data:`` lines are joined with a newline.
+
+    Splits only on the SSE line endings: ``str.splitlines`` also breaks on characters such
+    as U+2028, which may appear unescaped inside a JSON string. A last event without its
+    closing blank line is still yielded.
+    """
+    data: list[str] = []
+    for line in re.split(r"\r\n|\n|\r", text):
+        if line.startswith("data:"):
+            data.append(line[5:])
+        elif not line and data:
+            yield "\n".join(data).strip()
+            data = []
+        # anything else is an `event:` / `id:` field or a `:` keep-alive comment
+    if data:
+        yield "\n".join(data).strip()
+
+
 def assemble_sse_chat(raw: bytes | str) -> dict[str, Any]:
     """Fold an OpenAI-style ``chat.completion.chunk`` SSE stream into the shape of a
     non-streaming ``chat.completion`` response (first choice only; ``n`` is always 1).
@@ -287,10 +308,7 @@ def assemble_sse_chat(raw: bytes | str) -> dict[str, Any]:
     model: str | None = None
     saw_chunk = False
 
-    for line in text.splitlines():
-        if not line.startswith("data:"):
-            continue  # blank separators, `event:` / `id:` fields, `:` keep-alive comments
-        data = line[5:].strip()
+    for data in _iter_sse_data(text):
         if not data or data == "[DONE]":
             continue
         try:
