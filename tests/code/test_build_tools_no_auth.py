@@ -12,7 +12,7 @@ import pytest
 from fastmcp import Client, FastMCP
 
 import sarvam_mcp.auth.elicit as elicit
-from sarvam_mcp.auth.context import _current
+from sarvam_mcp.auth.context import clear_auth
 from sarvam_mcp.code import docs, snippets
 
 # (tool_name, arguments) for every build-time tool.
@@ -33,7 +33,7 @@ BUILD_TOOLS = [
 @pytest.fixture
 def no_auth(monkeypatch, tmp_path):
     """Simulate a fresh user: no provider, no env key, no credentials file."""
-    _current.set(None)
+    clear_auth()
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.setattr(elicit, "CREDENTIALS_PATH", tmp_path / "missing" / "credentials")
 

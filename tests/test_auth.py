@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
+
 import pytest
 
 from sarvam_mcp.auth import StaticKeyProvider, current_auth, set_auth
-from sarvam_mcp.auth.context import _current
+from sarvam_mcp.auth.context import clear_auth
 
 
 async def test_static_provider_emits_api_key_header():
@@ -33,15 +36,25 @@ def test_empty_key_rejected():
 
 
 def test_current_auth_raises_when_unset():
-    token = _current.set(None)
-    try:
-        with pytest.raises(RuntimeError, match="Not authenticated"):
-            current_auth()
-    finally:
-        _current.reset(token)
+    clear_auth()
+    with pytest.raises(RuntimeError, match="Not authenticated"):
+        current_auth()
 
 
 def test_set_and_get_round_trip():
     provider = StaticKeyProvider("sk_other_key")
     set_auth(provider)
     assert current_auth() is provider
+
+
+async def test_key_rotation_propagates_across_tasks_and_contexts():
+    set_auth(StaticKeyProvider("sk_lifespan"))
+
+    async def rotate():
+        set_auth(StaticKeyProvider("sk_rotatedAA"))
+
+    await asyncio.create_task(rotate())
+    assert current_auth().principal == "key:****edAA"
+
+    fresh = contextvars.Context()
+    assert fresh.run(current_auth).principal == "key:****edAA"

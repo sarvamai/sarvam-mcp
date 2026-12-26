@@ -15,7 +15,7 @@ from fastmcp import Context
 from fastmcp.exceptions import ToolError
 
 from sarvam_mcp.auth.api_key import StaticKeyProvider
-from sarvam_mcp.auth.context import _current, set_auth
+from sarvam_mcp.auth.context import has_auth, set_auth
 
 logger = logging.getLogger("sarvam_mcp.auth")
 
@@ -32,7 +32,7 @@ async def ensure_auth(ctx: Context) -> None:  # noqa: ARG001
     If nothing is available, raises a ToolError directing the user to
     set their API key.
     """
-    if _current.get() is not None:
+    if has_auth():
         return
 
     api_key = _resolve_api_key()
