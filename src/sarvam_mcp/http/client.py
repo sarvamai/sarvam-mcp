@@ -222,10 +222,14 @@ class SarvamClient:
             auth_headers = {**auth_headers, **extra_headers}
 
         file_positions = _record_file_positions(files)
+        attempt = 0
 
         async def send() -> httpx.Response:
-            for fh, pos in file_positions:
-                fh.seek(pos)
+            nonlocal attempt
+            if attempt > 0:
+                for fh, pos in file_positions:
+                    fh.seek(pos)
+            attempt += 1
             resp = await self._client.request(
                 method,
                 path,
@@ -346,6 +350,9 @@ def _record_file_positions(files: Mapping[str, Any] | None) -> list[tuple[Any, i
     for value in files.values():
         candidate = value[1] if isinstance(value, tuple) and len(value) >= 2 else value
         if hasattr(candidate, "tell") and hasattr(candidate, "seek"):
+            seekable = getattr(candidate, "seekable", None)
+            if callable(seekable) and not seekable():
+                continue
             try:
                 pos = candidate.tell()
             except (OSError, ValueError):
