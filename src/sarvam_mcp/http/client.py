@@ -221,7 +221,11 @@ class SarvamClient:
         if extra_headers:
             auth_headers = {**auth_headers, **extra_headers}
 
+        file_positions = _record_file_positions(files)
+
         async def send() -> httpx.Response:
+            for fh, pos in file_positions:
+                fh.seek(pos)
             resp = await self._client.request(
                 method,
                 path,
@@ -332,6 +336,22 @@ _RATE_LIMIT_HINTS = {
         "the gateway is busy reading audio duration. Retried; try again after a short delay."
     ),
 }
+
+
+def _record_file_positions(files: Mapping[str, Any] | None) -> list[tuple[Any, int]]:
+    """Capture starting offsets for seekable file-like values in an httpx ``files`` map."""
+    if not files:
+        return []
+    positions: list[tuple[Any, int]] = []
+    for value in files.values():
+        candidate = value[1] if isinstance(value, tuple) and len(value) >= 2 else value
+        if hasattr(candidate, "tell") and hasattr(candidate, "seek"):
+            try:
+                pos = candidate.tell()
+            except (OSError, ValueError):
+                continue
+            positions.append((candidate, pos))
+    return positions
 
 
 def _extract_error_code(body_text: str) -> str | None:
