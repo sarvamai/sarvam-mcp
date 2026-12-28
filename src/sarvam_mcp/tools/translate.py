@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
@@ -21,6 +21,31 @@ TRANSLATE_PATH = "/translate"
 
 # Picks Mayura (11 langs, modes) vs Sarvam-Translate v1 (23 langs, formal only).
 TranslateModel = Literal["mayura:v1", "sarvam-translate:v1"]
+
+MAYURA_LANGS = frozenset(
+    {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+)
+_TRANSLATE_LANGS = frozenset(get_args(LanguageCode)) - {"auto", "unknown"}
+
+
+def translation_language_error(model: str, field: str, code: object) -> str | None:
+    """Validate a language code as it will appear in the /translate request."""
+    if code in ("auto", "unknown"):
+        if field == "target_language_code":
+            return "target_language_code cannot be auto-detected. Pass an explicit target language."
+        if code == "unknown":
+            return "source_language_code='unknown' is not supported by /translate. Use 'auto' with mayura:v1."
+        if model != "mayura:v1":
+            return (
+                "source_language_code='auto' is only supported by mayura:v1 — "
+                f"{model} returns 400. Pass the source language explicitly."
+            )
+        return None
+    if not isinstance(code, str) or code not in _TRANSLATE_LANGS:
+        return f"Unknown language code '{code}'."
+    if model == "mayura:v1" and code not in MAYURA_LANGS:
+        return f"{field}='{code}' is not supported by mayura:v1. Use sarvam-translate:v1 instead."
+    return None
 
 
 def register(mcp: FastMCP) -> None:
@@ -73,11 +98,9 @@ def register(mcp: FastMCP) -> None:
         sc = await ready_ctx(ctx)
         # Upstream /translate accepts "auto", not "unknown".
         src = "auto" if source_language_code == "unknown" else source_language_code
-        if src == "auto" and model != "mayura:v1":
-            raise ValueError(
-                "source_language_code='auto' is only supported by mayura:v1 — "
-                f"{model} returns 400. Pass the source language explicitly."
-            )
+        for field, code in (("source_language_code", src), ("target_language_code", target_language_code)):
+            if error := translation_language_error(model, field, code):
+                raise ValueError(error)
         body: dict[str, Any] = {
             "input": input,
             "source_language_code": src,

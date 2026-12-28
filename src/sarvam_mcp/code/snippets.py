@@ -12,6 +12,7 @@ from pydantic import Field
 
 from sarvam_mcp.code import _data
 from sarvam_mcp.code._snippets import SNIPPETS
+from sarvam_mcp.tools.translate import MAYURA_LANGS, translation_language_error
 
 SnippetApi = Literal[
     "stt", "tts", "translate", "llm", "chat_v2", "responses", "decisions", "embeddings",
@@ -144,10 +145,6 @@ _LANG_PATTERNS = {
 }
 
 
-# mayura:v1 covers these 11; every other Indic language needs sarvam-translate:v1.
-_MAYURA_LANGS = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
-
-
 def _detected_language_codes(text: str) -> set[str]:
     text_lower = text.lower()
     return {code for code, pattern in _LANG_PATTERNS.items() if re.search(pattern, text_lower)}
@@ -247,7 +244,7 @@ def _recommend(task: str) -> dict[str, Any]:
     # ---- text translation
     if re.search(r"\btransla(te|ting)\b", t):
         # sarvam-translate covers 22 languages; mayura only 11. Route by what was asked for.
-        beyond_mayura = _detected_language_codes(t) - _MAYURA_LANGS
+        beyond_mayura = _detected_language_codes(t) - MAYURA_LANGS
         if beyond_mayura or re.search(r"\b(22|all indi(c|an) languages|all indian)\b", t):
             return _result(
                 model="sarvam-translate:v1",
@@ -536,14 +533,13 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
             issues.append(_err("language_code", f"Unknown code '{lc}'."))
 
     elif endpoint == "/translate":
+        model = body.get("model", "mayura:v1")
         for f in ("input", "source_language_code", "target_language_code"):
             if not body.get(f):
                 issues.append(_err(f, f"Required field '{f}' missing."))
         for f in ("source_language_code", "target_language_code"):
-            v = body.get(f)
-            if v and v not in _VALID_LANGUAGE_CODES:
-                issues.append(_err(f, f"Unknown language code '{v}'."))
-        model = body.get("model", "mayura:v1")
+            if (v := body.get(f)) and (error := translation_language_error(model, f, v)):
+                issues.append(_err(f, error))
         if model not in _VALID_TRANSLATE_MODELS:
             issues.append(_err("model", f"'{model}' invalid for translate.",
                                f"Use one of: {sorted(_VALID_TRANSLATE_MODELS)}"))
