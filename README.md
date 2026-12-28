@@ -135,7 +135,7 @@ All defaults below reflect the latest non-deprecated models.
 | `sarvam_code_languages` | Supported languages per API |
 | `sarvam_code_speakers` | TTS voices per model |
 | `sarvam_code_snippet` | Ready-to-run code samples (raw HTTP, the `sarvamai` SDK, JS, curl) for STT, TTS, translate, chat V1/V2, Responses, Decisions, embeddings |
-| `sarvam_code_integration` | LiveKit, Pipecat, LangChain, Vercel AI SDK, n8n and telephony setup; migration maps from ElevenLabs, Cartesia, Deepgram, Gemini; self-hosting on SageMaker |
+| `sarvam_code_integration` | LiveKit, Pipecat, LangChain, Vercel AI SDK, n8n, Dify and telephony setup; migration maps from ElevenLabs, Cartesia, Deepgram, Gemini; self-hosting on SageMaker |
 | `sarvam_code_recommend_model` | Pick the right model/endpoint for a task |
 | `sarvam_code_validate_request` | Check a request body before you send it |
 | `sarvam_code_pricing` | INR prices per plan |
