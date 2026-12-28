@@ -1199,6 +1199,22 @@ INTEGRATIONS: dict[str, dict[str, Any]] = {
         "pitfalls": ["Create a 'Sarvam AI API' credential and attach it to each Sarvam node."],
         "docs": [f"{_DOCS}/api/integration/n8n"],
     },
+    "dify": {
+        "kind": "no-code app builder (Dify Cloud or self-hosted)",
+        "install": "Dify Marketplace -> Sarvam plugin (sarvamai/sarvam, v0.0.2) -> Install; then Integrations > "
+                   "Model Provider > Sarvam > Add API Key",
+        "models": "Chat: sarvam-105b, sarvam-105b-conversations and the open-weight models (glm5.3, gemma4, "
+                  "deepseekv4.1-flash-*, qwen38-27b); TTS: bulbul:v4-flash; STT: saaras:v4",
+        "pitfalls": [
+            "Only a Dify workspace owner or admin can install the plugin.",
+            "If Install opens the wrong Dify, use ... > Install Preference on the Marketplace page to point it at your instance.",
+            "Tested with plugin 0.0.2 on self-hosted Dify 1.21.0; menu names differ in other versions.",
+            "Voice options stay hidden until both default speech models (saaras:v4, bulbul:v4-flash) are set.",
+            "Self-hosted Dify must send images inline: set MULTIMODAL_SEND_FORMAT=base64 (the default) or image input fails.",
+            "Recordings are capped at 30 s; use the Batch STT API for longer audio.",
+        ],
+        "docs": [f"{_DOCS}/api/integration/dify"],
+    },
     "openai-sdk": {
         "kind": "drop-in client",
         "install": "pip install openai",
