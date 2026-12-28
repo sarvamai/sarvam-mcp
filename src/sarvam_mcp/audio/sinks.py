@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from sarvam_mcp._output import atomic_write
 from sarvam_mcp.audio.uris import build_resource_uri
 from sarvam_mcp.config import OutputMode
 
@@ -42,7 +43,7 @@ class FileSink:
         # Refuse ../ segments and absolute filenames that would escape base_path (#74).
         if not path.is_relative_to(base):
             raise ValueError(f"Refusing to write outside {base}: {filename!r}")
-        path.write_bytes(data)
+        atomic_write(path, data)
         return StoredAudio(
             file_path=str(path),
             resource_uri=None,
