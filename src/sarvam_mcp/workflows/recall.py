@@ -39,7 +39,8 @@ def register(mcp: FastMCP) -> None:
             "are read directly. Everything is concatenated (capped at "
             f"{MAX_CHARS} chars) and passed to the LLM with a grounded-QA "
             "system prompt. Useful for quickly querying meeting recordings, "
-            "Indic-language notes, or mixed-format research folders."
+            "Indic-language notes, or mixed-format research folders. "
+            "`answer_truncated` is true if the answer hit its token limit."
         ),
     )
     async def sv_recall(
@@ -70,6 +71,7 @@ def register(mcp: FastMCP) -> None:
         if not files:
             return {
                 "answer": "No supported files found at the given paths.",
+                "answer_truncated": False,
                 "sources": [],
                 "observability": {},
             }
@@ -117,7 +119,7 @@ def register(mcp: FastMCP) -> None:
                 f"Querying the LLM with {running} chars from {len(chunks)} sources…"
             )
             corpus = "\n".join(chunks) if chunks else "(no content available)"
-            answer, _ = await llm_complete(
+            answer, truncated = await llm_complete(
                 sc,
                 [
                     {
@@ -146,6 +148,7 @@ def register(mcp: FastMCP) -> None:
 
         return {
             "answer": answer,
+            "answer_truncated": truncated,
             "sources": sources,
             "files_indexed": len(sources),
             "chars_used": running,

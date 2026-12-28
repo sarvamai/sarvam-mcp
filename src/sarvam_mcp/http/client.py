@@ -25,7 +25,7 @@ from sarvam_mcp.http.errors import (
     SarvamQuotaError,
     SarvamRateLimitError,
 )
-from sarvam_mcp.http.retry import retry_async
+from sarvam_mcp.http.retry import NOT_SENT_ERRORS, retry_async
 from sarvam_mcp.observability import CallMetrics, metrics_from_response_headers
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
@@ -74,10 +74,16 @@ class SarvamClient:
         json_body: Mapping[str, Any],
         headers: Mapping[str, str] | None = None,
     ) -> tuple[Any, CallMetrics]:
-        """POST to a text-generation endpoint: waits longer, and never resends after a read
-        timeout, because the model may still be working on the first request."""
+        """POST to a text-generation endpoint: waits longer, and resends only when the request
+        clearly wasn't processed. After a timeout, a dropped connection or a 5xx the model may
+        still be working on the first request, and a resend could be billed again."""
         return await self._do_request(
-            "POST", path, json=dict(json_body), extra_headers=headers, timeout=GENERATION_TIMEOUT
+            "POST",
+            path,
+            json=dict(json_body),
+            extra_headers=headers,
+            timeout=GENERATION_TIMEOUT,
+            only_if_unprocessed=True,
         )
 
     async def post_multipart(
@@ -231,6 +237,7 @@ class SarvamClient:
         scope: str | None = None,
         extra_headers: Mapping[str, str] | None = None,
         timeout: httpx.Timeout | None = None,
+        only_if_unprocessed: bool = False,
     ) -> tuple[Any, CallMetrics]:
         provider = current_auth()
         auth_headers = await provider.headers(scope=scope)
@@ -257,7 +264,7 @@ class SarvamClient:
             return resp
 
         try:
-            response = await retry_async(send, retry_read_timeout=timeout is None)
+            response = await retry_async(send, only_if_unprocessed=only_if_unprocessed)
         except httpx.HTTPStatusError as exc:
             # Retries exhausted — fall through to typed error mapping below.
             response = exc.response
@@ -266,8 +273,14 @@ class SarvamClient:
             # after retries). Map to a typed error so tools surface the same
             # SarvamAPIError contract as HTTP failures instead of a raw httpx
             # exception.
+            message = f"Could not reach the Sarvam API ({type(exc).__name__}): {exc}"
+            if only_if_unprocessed and not isinstance(exc, NOT_SENT_ERRORS):
+                message = (
+                    f"No reply from the Sarvam API ({type(exc).__name__}): {exc}. The request may "
+                    "still have been processed and billed."
+                )
             raise SarvamConnectionError(
-                f"Could not reach the Sarvam API ({type(exc).__name__}): {exc}",
+                message,
                 status_code=None,
                 request_id=None,
                 body=None,

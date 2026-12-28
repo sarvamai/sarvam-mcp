@@ -246,6 +246,33 @@ async def test_transport_error_maps_to_connection_error(client, httpx_mock):
     assert len(httpx_mock.get_requests()) == 3
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [500, 502, 503, 504, httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError, httpx.WriteError],
+)
+async def test_generation_is_not_resent_if_it_may_have_been_processed(client, httpx_mock, sleeps, failure):
+    if isinstance(failure, int):
+        httpx_mock.add_response(status_code=failure)
+    else:
+        httpx_mock.add_exception(failure("dropped"))
+    with pytest.raises(SarvamAPIError) as exc_info:
+        await client.generate("/v2/chat/completions", json_body={})
+    assert len(httpx_mock.get_requests()) == 1 and sleeps == []
+    if not isinstance(failure, int):
+        assert "may still have been processed" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("failure", [429, httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout])
+async def test_generation_is_resent_if_it_was_not_processed(client, httpx_mock, sleeps, failure):
+    if isinstance(failure, int):
+        httpx_mock.add_response(status_code=failure)
+    else:
+        httpx_mock.add_exception(failure("not sent"))
+    httpx_mock.add_response(json={"ok": True})
+    payload, _ = await client.generate("/v2/chat/completions", json_body={})
+    assert payload == {"ok": True} and len(httpx_mock.get_requests()) == 2
+
+
 async def test_connection_error_is_a_sarvam_api_error(client, httpx_mock):
     # Subclass of SarvamAPIError so existing `except SarvamAPIError` handlers
     # keep catching network failures.

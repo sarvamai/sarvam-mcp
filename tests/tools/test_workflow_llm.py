@@ -27,8 +27,17 @@ async def test_recall_leaves_room_for_reasoning(make_server, httpx_mock, tmp_pat
     httpx_mock.add_response(
         url=URL, json={"choices": [{"message": {"content": "Goa"}, "finish_reason": "stop"}]}
     )
-    assert (await _ask(make_server, tmp_path))["answer"] == "Goa"
+    out = await _ask(make_server, tmp_path)
+    assert out["answer"] == "Goa" and out["answer_truncated"] is False
     assert json.loads(httpx_mock.get_requests()[0].content)["max_tokens"] >= 4096
+
+
+async def test_recall_says_when_the_answer_was_cut_off(make_server, httpx_mock, tmp_path):
+    httpx_mock.add_response(
+        url=URL, json={"choices": [{"message": {"content": "The offsite is"}, "finish_reason": "length"}]}
+    )
+    out = await _ask(make_server, tmp_path)
+    assert out["answer"] == "The offsite is" and out["answer_truncated"] is True
 
 
 async def test_recall_raises_when_reasoning_used_the_whole_budget(make_server, httpx_mock, tmp_path):

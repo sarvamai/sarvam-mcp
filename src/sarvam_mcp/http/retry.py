@@ -16,6 +16,9 @@ T = TypeVar("T")
 # `seat_budget_exhausted_error` needs a top-up, not another attempt.
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
+# The request never reached the API, so sending it again can't run it twice.
+NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
 # Upper bound on a server-supplied Retry-After, so one tool call can't stall for minutes.
 MAX_RETRY_AFTER_SECONDS = 20.0
 
@@ -25,13 +28,16 @@ async def retry_async(
     *,
     attempts: int = 3,
     base_delay: float = 0.4,
-    retry_read_timeout: bool = True,
+    only_if_unprocessed: bool = False,
 ) -> T:
     """Run ``fn`` with exponential backoff + jitter on transient failures.
 
     Retries on:
-    - ``httpx.TransportError`` (connection-level); ``ReadTimeout`` only if ``retry_read_timeout``
+    - ``httpx.TransportError`` (connection-level)
     - ``httpx.HTTPStatusError`` with status in ``RETRYABLE_STATUS``
+
+    With ``only_if_unprocessed``, retries only on ``NOT_SENT_ERRORS`` and 429, where the
+    request clearly wasn't processed.
 
     A numeric ``Retry-After`` header (capped at ``MAX_RETRY_AFTER_SECONDS``) is
     honoured when it asks for a longer wait than the backoff.
@@ -44,13 +50,14 @@ async def retry_async(
         try:
             return await fn()
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code not in RETRYABLE_STATUS or attempt == attempts - 1:
+            retryable = {429} if only_if_unprocessed else RETRYABLE_STATUS
+            if exc.response.status_code not in retryable or attempt == attempts - 1:
                 raise
             last_exc = exc
             retry_after = _retry_after_seconds(exc.response.headers.get("retry-after"))
         except httpx.TransportError as exc:
             if attempt == attempts - 1 or (
-                isinstance(exc, httpx.ReadTimeout) and not retry_read_timeout
+                only_if_unprocessed and not isinstance(exc, NOT_SENT_ERRORS)
             ):
                 raise
             last_exc = exc
