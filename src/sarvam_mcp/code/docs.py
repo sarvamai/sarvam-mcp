@@ -231,7 +231,7 @@ def register(mcp: FastMCP) -> None:
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "How to wire Sarvam into a framework, migrate from another provider, or self-host. "
             "`name` is one of: integrations — livekit, pipecat, vapi, twilio, exotel, vobiz, langchain, "
-            "vercel-ai-sdk, n8n, openai-sdk; migrations — elevenlabs, cartesia, deepgram, gemini, "
+            "vercel-ai-sdk, n8n, dify, openai-sdk; migrations — elevenlabs, cartesia, deepgram, gemini, "
             "openai-compatible (returns a parameter map); or 'self-hosted' (Amazon SageMaker). Returns the "
             "package to install, recommended settings, known pitfalls and the docs pages. Omit `name` to list them."
         ),
