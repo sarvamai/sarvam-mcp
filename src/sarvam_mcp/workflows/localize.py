@@ -17,6 +17,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.atomic import atomic_write_text
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, ready_ctx
@@ -130,7 +131,7 @@ def register(mcp: FastMCP) -> None:
                     if (i + 1) % 25 == 0:
                         await ctx.report_progress(i + 1, len(strings))
 
-                out_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+                atomic_write_text(out_path, json.dumps(data, indent=2, ensure_ascii=False))
                 total = len(strings)
             else:
                 # Treat as `key=value` lines, preserving comments + blank lines.
@@ -170,7 +171,7 @@ def register(mcp: FastMCP) -> None:
                         continue
                     out_lines.append(f"{key}= {translated}")
                     count += 1
-                out_path.write_text("\n".join(out_lines) + "\n")
+                atomic_write_text(out_path, "\n".join(out_lines) + "\n")
 
         partial: dict[str, Any] = {}
         if failure is not None:
