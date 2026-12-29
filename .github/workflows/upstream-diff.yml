@@ -1,0 +1,60 @@
+name: Upstream spec diff
+
+# Compares the vendored specs and our enums with the specs Sarvam publishes today.
+# What to do when it fails: CONTRIBUTING.md, "When the upstream spec check fails".
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "upstream/**"
+      - "scripts/update_upstream_specs.py"
+      - ".github/workflows/upstream-diff.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diff:
+    # Forks skip the daily run, but can still start it by hand.
+    if: github.event_name != 'schedule' || github.repository == 'sarvamai/sarvam-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install
+        run: uv sync --extra dev
+
+      - name: Download the current specs
+        id: download
+        run: uv run python scripts/update_upstream_specs.py --out "$RUNNER_TEMP/current-specs"
+
+      - name: Install oasdiff
+        env:
+          OASDIFF_URL: https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+          OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+        run: |
+          archive="$RUNNER_TEMP/oasdiff.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" "$OASDIFF_URL"
+          echo "$OASDIFF_SHA256  $archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/oasdiff"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/oasdiff"
+
+      - name: Breaking changes in the REST API
+        run: >-
+          "$RUNNER_TEMP/oasdiff/oasdiff" breaking
+          upstream/openapi.json "$RUNNER_TEMP/current-specs/openapi.json" --fail-on ERR
+
+      # Also runs when the step above fails, so one run shows both results.
+      - name: Drift between our enums and the current specs
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        env:
+          SARVAM_SPEC_DIR: ${{ runner.temp }}/current-specs
+        run: uv run python -m pytest -q tests/test_upstream_specs.py
