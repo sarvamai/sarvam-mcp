@@ -16,6 +16,7 @@ from sarvam_mcp._registry import ServerContext
 from sarvam_mcp.audio import StoredAudio
 from sarvam_mcp.observability import CallMetrics, ToolMetrics
 from sarvam_mcp.tools._common import SarvamLLM, resolve_tts_speaker
+from sarvam_mcp.tools.translate import translation_language_error
 
 
 def _audio_mime(path: Path) -> str:
@@ -67,6 +68,9 @@ async def translate_text(
     """Translate ``text`` and return the translated string."""
     # Upstream /translate accepts "auto", not "unknown".
     src = "auto" if source_language_code == "unknown" else source_language_code
+    for field, code in (("source_language_code", src), ("target_language_code", target_language_code)):
+        if error := translation_language_error(model, field, code):
+            raise ValueError(error)
     body_req: dict[str, Any] = {
         "input": text,
         "source_language_code": src,
