@@ -1199,6 +1199,26 @@ INTEGRATIONS: dict[str, dict[str, Any]] = {
         "pitfalls": ["Create a 'Sarvam AI API' credential and attach it to each Sarvam node."],
         "docs": [f"{_DOCS}/api/integration/n8n"],
     },
+    "dify": {
+        "kind": "no-code chatbot / agent / workflow builder (Dify Cloud or self-hosted)",
+        "install": "Dify Marketplace plugin sarvamai/sarvam (Marketplace > search Sarvam > Install, then "
+                   "Integrations > Model Provider > Sarvam > Add API Key)",
+        "models": "Chat: sarvam-105b, sarvam-105b-conversations, glm5.3, glm5.3-flash, gemma4, "
+                  "deepseekv4.1-flash-1214, deepseekv4.1-flash-1017, deepseekv4.1-flash-1017-interactive, "
+                  "qwen38-27b; STT saaras:v4; TTS bulbul:v4-flash (no embedding or rerank models)",
+        "pitfalls": [
+            "Set the default models first (sarvam-105b / saaras:v4 / bulbul:v4-flash): the voice options "
+            "stay hidden in Features until a default speech model is set.",
+            "Dify's voice Language list only filters voices (English and Hindi). The plugin picks the language "
+            "from the script of each answer, except Marathi, which shares Devanagari and is read as Hindi.",
+            "A model setting applies only when its switch is on; with the switch off, Sarvam's default applies "
+            "whatever value Dify shows.",
+            "Recordings are capped at 30 s (the plugin's STT limit); use the Batch STT API for longer audio.",
+            "Self-hosted Dify must send images as base64 (MULTIMODAL_SEND_FORMAT=base64, Dify's default), "
+            "not image URLs.",
+        ],
+        "docs": [f"{_DOCS}/api/integration/dify"],
+    },
     "openai-sdk": {
         "kind": "drop-in client",
         "install": "pip install openai",
