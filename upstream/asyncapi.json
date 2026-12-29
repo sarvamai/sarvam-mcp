@@ -1,0 +1,4388 @@
+{
+  "asyncapi": "2.6.0",
+  "info": {
+    "title": "APIs",
+    "version": "1.0.0"
+  },
+  "channels": {
+    "/speech-to-text-realtime/ws": {
+      "description": "WebSocket channel for real-time speech to text streaming powered by the\n`saaras:v4` (default) or `saaras:v3-realtime` model (`saaras:v3-realtime` is legacy).\n\n**Authentication:** Pass your API subscription key via the\n`API-SUBSCRIPTION-KEY` header, or (in browsers) via the WebSocket\nsubprotocol `api-subscription-key.<key>` — the server echoes the\nsubprotocol back.\n\n**Note:** This API Reference page is provided for informational purposes only.\nThe Try It playground may not provide the best experience for streaming audio.\nFor optimal streaming performance, please use the SDK or implement your own WebSocket client.\n",
+      "bindings": {
+        "ws": {
+          "query": {
+            "type": "object",
+            "properties": {
+              "language_code": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_language_code"
+              },
+              "model": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_model",
+                "default": "saaras:v4"
+              },
+              "stream_type": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_stream_type",
+                "default": "balanced"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_mode",
+                "default": "transcribe"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "keyterms": {
+                "type": "string"
+              },
+              "endpointing": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_endpointing",
+                "default": "vad"
+              },
+              "encoding": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_encoding",
+                "default": "linear16"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_sample_rate",
+                "default": 16000
+              },
+              "return_timestamps": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_return_timestamps",
+                "default": "false"
+              },
+              "timestamp_granularity": {
+                "$ref": "#/components/schemas/speechToTextRealtimeStreaming_timestamp_granularity"
+              },
+              "threshold": {
+                "type": "string",
+                "default": 0.3
+              },
+              "prefix_padding_ms": {
+                "type": "string",
+                "default": 300
+              },
+              "silence_duration_ms": {
+                "type": "string",
+                "default": 1000
+              },
+              "min_speech_duration_ms": {
+                "type": "string",
+                "default": 250
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Api-Subscription-Key": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "publish": {
+        "operationId": "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-publish",
+        "summary": "Server messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-0-Realtime Session Begin"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-1-Realtime VAD Events"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-2-Realtime VAD Events"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-3-Realtime Partial Transcript"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-4-Realtime Final Transcript"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-5-Realtime Config Updated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-6-Realtime Pong"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-7-Realtime Session End"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-8-Realtime Error"
+            }
+          ]
+        }
+      },
+      "subscribe": {
+        "operationId": "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-subscribe",
+        "summary": "Client messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-0-Realtime Audio Input"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-1-Realtime Speech Start"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-2-Realtime Speech End"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-3-Realtime Flush"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-4-Realtime Config Update"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-5-Realtime End Session"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-6-Realtime Ping"
+            }
+          ]
+        }
+      }
+    },
+    "/text-to-speech/ws": {
+      "description": "WebSocket channel for real-time TTS synthesis.\n\n**Note:** This API Reference page is provided for informational purposes only. \nThe Try It playground may not provide the best experience for streaming audio. \nFor optimal streaming performance, please use the SDK or implement your own WebSocket client.\n\n**Connecting**\n- Open `wss://api.sarvam.ai/text-to-speech/ws` and authenticate with the `Api-Subscription-Key` header (or `Authorization: Bearer <key>`). Browsers cannot set headers on a WebSocket, so pass the key as the subprotocol `api-subscription-key.<key>` instead. A missing or invalid key is rejected with HTTP 403 during the handshake, and the key cannot be sent as a query parameter.\n- Choose the model with the `model` connection query parameter (`bulbul:v3` or `bulbul:v4-flash`). If omitted, `bulbul:v3` is used.\n- Add `send_completion_event=true` to receive a `final` event after each flush. It is off by default.\n\n**Message flow**\n1. Send a `config` message first. Sending `text` before `config` returns an error.\n2. Send one or more `text` messages (up to 2,500 characters each).\n3. Send `flush` to synthesize any text still in the buffer. Audio arrives as `audio` messages, followed by an `event` message if completion events are on.\n4. Repeat steps 2 and 3 for more utterances on the same connection. A new `config` message updates the settings and flushes the current buffer first.\n\n**Keeping the connection open**\n- The server closes an idle connection after 60 seconds with an `error` message (code 408) and a normal close. Send a `ping` message to keep it open. The server does not reply to pings.\n\n**Both models**\n- `bulbul:v3` and `bulbul:v4-flash` use the same messages and accept the same settings: pitch -0.5 to 0.5, loudness 0.1 to 2.5, pace 0.5 to 2.0, temperature 0.01 to 1.0. Default sample rate: 22050 Hz.\n",
+      "bindings": {
+        "ws": {
+          "query": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "$ref": "#/components/schemas/textToSpeechStreaming_model",
+                "default": "bulbul:v3"
+              },
+              "send_completion_event": {
+                "$ref": "#/components/schemas/textToSpeechStreaming_send_completion_event",
+                "default": "false"
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Api-Subscription-Key": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "publish": {
+        "operationId": "subpackage_textToSpeechStreaming.textToSpeechStreaming-publish",
+        "summary": "Server messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-server-0-Audio Output"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-server-1-Event Notification"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-server-2-Error Response"
+            }
+          ]
+        }
+      },
+      "subscribe": {
+        "operationId": "subpackage_textToSpeechStreaming.textToSpeechStreaming-subscribe",
+        "summary": "Client messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-client-0-Configure Connection"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-client-1-Send Text"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-client-2-Flush Signal"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_textToSpeechStreaming.textToSpeechStreaming-client-3-Ping Signal"
+            }
+          ]
+        }
+      }
+    },
+    "/v2/dictate/ws": {
+      "description": "Live dictation over a WebSocket. For each turn (speech ended by a\npause), Dictate streams the raw transcript while the person speaks, then\nsends one finished text (`dictation.final`). For a full example, see the\n[Dictate best practices](/api/api-guides-tutorials/dictate/best-practices).\n\n**How a session goes**\n\n1. Connect to `wss://api.sarvam.ai/v2/dictate/ws` with your key in the\n   `api-subscription-key` header. A key in the URL query string is refused with\n   `403`. Open the socket from your server: a\n   browser WebSocket cannot set headers, and a long-lived key must not\n   go in a browser or app.\n2. Read `session.begin`. If you want, send a `config.update` with\n   `style`, `vocabulary`, `context` or `output_rules`.\n3. Send audio at about real-time speed. Show `transcript.partial` as a\n   preview, then replace the turn with its `dictation.final`.\n4. Send `end` and keep reading until `session.end`. If you close the\n   socket without `end`, results that are not yet sent are lost.\n\n**Settings**\n\n- `language_code`, `mode`, `model` and the audio settings go in the URL.\n  An unknown or wrong URL setting returns HTTP 400 before the upgrade.\n- `style`, `vocabulary`, `context` and `output_rules` go in a\n  `config.update` message. `keyterms` and `prompt` are refused: use\n  `vocabulary` instead.\n\n**Good to know**\n\n- **Turn order:** `utterance_idx` starts at 0 and counts turns. Each kind\n  of final message arrives in turn order, but a `transcript.final` for a\n  later turn can arrive before the `dictation.final` of an earlier turn.\n  Match them by `utterance_idx`. Each turn gets exactly one\n  `dictation.final`, also when it fails.\n- **Long speech:** with `endpointing=vad`, about 18 to 20 s of speech with\n  no pause ends a turn, even inside a word. Each part is finished on its\n  own, so a number or URL across the cut is split.\n- **No memory between turns:** there is no field for earlier turns. To\n  carry a name to later turns, add it to `vocabulary` with\n  `config.update` once it is said.\n- **Push-to-talk:** use `endpointing=manual` and send `speech_start` and\n  `speech_end`.\n- **Quiet sockets:** send `ping` during long silences. The socket closes\n  after 60 s with no message from you.\n- **Recognition:** the socket uses the live recogniser, not the clip\n  recogniser, so the same audio can give different words on the two\n  routes. A client that reads too slowly can lose `transcript.partial`,\n  `vad.*` and `pong` messages, never the final ones.\n- **Output:** with `output_rules`, the `output.final` event comes after\n  the last `dictation.final` and before `session.end`. The output call can\n  take up to 90 s.\n\n**Close codes**\n\n| Code | Meaning |\n|---|---|\n| `1000` | Normal end, after `end`. |\n| `1002` | WebSocket protocol error. |\n| `1007` | A text message is not valid UTF-8. |\n| `1008` | No message from you for 60 s, or the 3-hour session limit. |\n| `1009` | A message is larger than 1 MiB. |\n| `1011` | Recognition stopped, or a settings change was not confirmed in 5 s. Also sent with the reason `keepalive ping timeout` when your client stops answering the server's pings, for example because it stopped reading. This happens in under a minute. |\n| `1012` | The service is restarting. Dictate finishes your open turns and sends `session.end` when it can. Connect again to continue. |\n| `1013` | Recognition is overloaded, or your client did not read messages for 60 s. |\n\n**Note:** This API Reference page is provided for informational purposes only.\nThe Try It playground may not provide the best experience for streaming audio.\nFor optimal streaming performance, please use the SDK or implement your own WebSocket client.\n",
+      "bindings": {
+        "ws": {
+          "query": {
+            "type": "object",
+            "properties": {
+              "language_code": {
+                "$ref": "#/components/schemas/dictateStreaming_language_code",
+                "default": "auto"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/dictateStreaming_mode",
+                "default": "transcribe"
+              },
+              "model": {
+                "type": "string",
+                "default": "dictate-v1"
+              },
+              "endpointing": {
+                "$ref": "#/components/schemas/dictateStreaming_endpointing",
+                "default": "vad"
+              },
+              "stream_type": {
+                "$ref": "#/components/schemas/dictateStreaming_stream_type",
+                "default": "balanced"
+              },
+              "encoding": {
+                "$ref": "#/components/schemas/dictateStreaming_encoding",
+                "default": "linear16"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/dictateStreaming_sample_rate",
+                "default": 16000
+              },
+              "return_timestamps": {
+                "$ref": "#/components/schemas/dictateStreaming_return_timestamps",
+                "default": "false"
+              },
+              "threshold": {
+                "type": "string",
+                "default": 0.3
+              },
+              "min_speech_duration_ms": {
+                "type": "string",
+                "default": 250
+              },
+              "silence_duration_ms": {
+                "type": "string",
+                "default": 1000
+              },
+              "prefix_padding_ms": {
+                "type": "string",
+                "default": 300
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Api-Subscription-Key": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "publish": {
+        "operationId": "subpackage_dictateStreaming.dictateStreaming-publish",
+        "summary": "Server messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-0-Dictate Session Begin"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-1-Dictate Config Updated"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-2-Dictate VAD Events"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-3-Dictate VAD Events"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-4-Dictate Partial Transcript"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-5-Dictate Final Transcript"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-6-Dictate Final Text"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-7-Dictate Output Final"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-8-Dictate Pong"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-9-Dictate Session End"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-server-10-Dictate Error"
+            }
+          ]
+        }
+      },
+      "subscribe": {
+        "operationId": "subpackage_dictateStreaming.dictateStreaming-subscribe",
+        "summary": "Client messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-0-Dictate Audio Input"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-1-Dictate Speech Start"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-2-Dictate Speech End"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-3-Dictate Flush"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-4-Dictate Config Update"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-5-Dictate End Session"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_dictateStreaming.dictateStreaming-client-6-Dictate Ping"
+            }
+          ]
+        }
+      }
+    },
+    "/voices/clone/ws": {
+      "description": "**Beta.** WebSocket channel for real-time Instant Voice Cloning synthesis.\n\nProtocol matches Bulbul TTS WebSocket: send `config` once with exactly one\nof a saved `voice_id` or base64 `ref_audio` (`ref_text` has been deprecated), then\nincremental `text` and `flush` messages. The server streams base64 `audio`\nframes and a `final` event.\n\n**Note:** This API Reference page is provided for informational purposes only.\nThe Try It playground may not provide the best experience for streaming audio.\nFor optimal streaming performance, please use the SDK or implement your own WebSocket client.\n\n**Auth:** send your key in the `api-subscription-key` header, or as a\nWebSocket subprotocol `api-subscription-key.<key>`.\n\n**Streaming codecs:** `wav` (default), `mp3`, `linear16`, `mulaw`, `alaw`.\n`flac`, `aac`, and `opus` are not supported. When `speech_sample_rate` is\nomitted, audio is returned at **22050 Hz**.\n\nQuality checks (QC/VAD) and duration bounds are not accepted on this path.\n",
+      "bindings": {
+        "ws": {
+          "query": {
+            "type": "object",
+            "properties": {
+              "send_completion_event": {
+                "$ref": "#/components/schemas/voiceCloningStreaming_send_completion_event",
+                "default": "true"
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Api-Subscription-Key": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "publish": {
+        "operationId": "subpackage_voiceCloningStreaming.voiceCloningStreaming-publish",
+        "summary": "Server messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-server-0-Voice Cloning Audio Output"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-server-1-Voice Cloning Event Notification"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-server-2-Voice Cloning Error Response"
+            }
+          ]
+        }
+      },
+      "subscribe": {
+        "operationId": "subpackage_voiceCloningStreaming.voiceCloningStreaming-subscribe",
+        "summary": "Client messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-client-0-Voice Cloning Configure Connection"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-client-1-Voice Cloning Send Text"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-client-2-Voice Cloning Flush Signal"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_voiceCloningStreaming.voiceCloningStreaming-client-3-Voice Cloning Ping Signal"
+            }
+          ]
+        }
+      }
+    },
+    "/speech-to-text/ws": {
+      "description": "WebSocket channel for real-time speech to text streaming.\n\n**Note:** This API Reference page is provided for informational purposes only. \nThe Try It playground may not provide the best experience for streaming audio. \nFor optimal streaming performance, please use the SDK or implement your own WebSocket client.\n",
+      "bindings": {
+        "ws": {
+          "query": {
+            "type": "object",
+            "properties": {
+              "language-code": {
+                "$ref": "#/components/schemas/speechToTextStreaming_language-code"
+              },
+              "model": {
+                "$ref": "#/components/schemas/speechToTextStreaming_model",
+                "default": "saaras:v4"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/speechToTextStreaming_mode",
+                "default": "transcribe"
+              },
+              "keyterms": {
+                "type": "string"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/speechToTextStreaming_sample_rate",
+                "default": 16000
+              },
+              "high_vad_sensitivity": {
+                "$ref": "#/components/schemas/speechToTextStreaming_high_vad_sensitivity"
+              },
+              "positive_speech_threshold": {
+                "type": "string",
+                "default": 0.7
+              },
+              "negative_speech_threshold": {
+                "type": "string",
+                "default": 0.45
+              },
+              "min_speech_frames": {
+                "type": "string",
+                "default": 2
+              },
+              "first_turn_min_speech_frames": {
+                "type": "string",
+                "default": 8
+              },
+              "negative_frames_count": {
+                "type": "string",
+                "default": 18
+              },
+              "negative_frames_window": {
+                "type": "string",
+                "default": 24
+              },
+              "start_speech_volume_threshold": {
+                "type": "string"
+              },
+              "interrupt_min_speech_frames": {
+                "type": "string",
+                "default": 2
+              },
+              "pre_speech_pad_frames": {
+                "type": "string",
+                "default": 9
+              },
+              "num_initial_ignored_frames": {
+                "type": "string",
+                "default": 0
+              },
+              "vad_signals": {
+                "$ref": "#/components/schemas/speechToTextStreaming_vad_signals"
+              },
+              "flush_signal": {
+                "$ref": "#/components/schemas/speechToTextStreaming_flush_signal"
+              },
+              "input_audio_codec": {
+                "$ref": "#/components/schemas/speechToTextStreaming_input_audio_codec"
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Api-Subscription-Key": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "publish": {
+        "operationId": "subpackage_speechToTextStreaming.speechToTextStreaming-publish",
+        "summary": "Transcription",
+        "description": "Receive real-time transcription results from the WebSocket",
+        "message": {
+          "name": "Transcription",
+          "title": "Transcription",
+          "description": "Receive real-time transcription results from the WebSocket",
+          "payload": {
+            "$ref": "#/components/schemas/speechToTextStreaming_speechToTextStreamingResponse"
+          }
+        }
+      },
+      "subscribe": {
+        "operationId": "subpackage_speechToTextStreaming.speechToTextStreaming-subscribe",
+        "summary": "Client messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextStreaming.speechToTextStreaming-client-0-Audio Transcription Message"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextStreaming.speechToTextStreaming-client-1-Speech Flush Signal"
+            }
+          ]
+        }
+      }
+    },
+    "/speech-to-text-translate/ws": {
+      "description": "WebSocket channel for real-time speech to text streaming with English translation.\n\n**Note:** This API Reference page is provided for informational purposes only. \nThe Try It playground may not provide the best experience for streaming audio. \nFor optimal streaming performance, please use the SDK or implement your own WebSocket client.\n",
+      "bindings": {
+        "ws": {
+          "query": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "$ref": "#/components/schemas/speechToTextTranslateStreaming_model",
+                "default": "saaras:v3"
+              },
+              "sample_rate": {
+                "$ref": "#/components/schemas/speechToTextTranslateStreaming_sample_rate",
+                "default": 16000
+              },
+              "high_vad_sensitivity": {
+                "$ref": "#/components/schemas/speechToTextTranslateStreaming_high_vad_sensitivity"
+              },
+              "positive_speech_threshold": {
+                "type": "string",
+                "default": 0.7
+              },
+              "negative_speech_threshold": {
+                "type": "string",
+                "default": 0.45
+              },
+              "min_speech_frames": {
+                "type": "string",
+                "default": 2
+              },
+              "first_turn_min_speech_frames": {
+                "type": "string",
+                "default": 8
+              },
+              "negative_frames_count": {
+                "type": "string",
+                "default": 18
+              },
+              "negative_frames_window": {
+                "type": "string",
+                "default": 24
+              },
+              "start_speech_volume_threshold": {
+                "type": "string"
+              },
+              "interrupt_min_speech_frames": {
+                "type": "string",
+                "default": 2
+              },
+              "pre_speech_pad_frames": {
+                "type": "string",
+                "default": 9
+              },
+              "num_initial_ignored_frames": {
+                "type": "string",
+                "default": 0
+              },
+              "vad_signals": {
+                "$ref": "#/components/schemas/speechToTextTranslateStreaming_vad_signals"
+              },
+              "flush_signal": {
+                "$ref": "#/components/schemas/speechToTextTranslateStreaming_flush_signal"
+              },
+              "input_audio_codec": {
+                "$ref": "#/components/schemas/speechToTextTranslateStreaming_input_audio_codec"
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "properties": {
+              "Api-Subscription-Key": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "publish": {
+        "operationId": "subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-publish",
+        "summary": "Translation",
+        "description": "Receive real-time transcription and translation results from the WebSocket",
+        "message": {
+          "name": "Translation",
+          "title": "Translation",
+          "description": "Receive real-time transcription and translation results from the WebSocket",
+          "payload": {
+            "$ref": "#/components/schemas/speechToTextTranslateStreaming_speechToTextTranslateStreamingResponse"
+          }
+        }
+      },
+      "subscribe": {
+        "operationId": "subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-subscribe",
+        "summary": "Client messages",
+        "message": {
+          "oneOf": [
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-client-0-Audio Translation Message"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-client-1-Translation Config Message"
+            },
+            {
+              "$ref": "#/components/messages/subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-client-2-Speech Translate Flush Signal"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "servers": {
+    "Production": {
+      "url": "wss://api.sarvam.ai/",
+      "protocol": "wss",
+      "x-default": true
+    }
+  },
+  "components": {
+    "messages": {
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-0-Realtime Session Begin": {
+        "name": "Realtime Session Begin",
+        "title": "Realtime Session Begin",
+        "description": "Receive the session.begin event with the resolved session config",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeSessionBegin"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-1-Realtime VAD Events": {
+        "name": "Realtime VAD Events",
+        "title": "Realtime VAD Events",
+        "description": "Receive VAD speech start/end events (endpointing=vad only)",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeVadSpeechStart"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-2-Realtime VAD Events": {
+        "name": "Realtime VAD Events",
+        "title": "Realtime VAD Events",
+        "description": "Receive VAD speech start/end events (endpointing=vad only)",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeVadSpeechEnd"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-3-Realtime Partial Transcript": {
+        "name": "Realtime Partial Transcript",
+        "title": "Realtime Partial Transcript",
+        "description": "Receive streaming partial transcripts during an utterance",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeTranscriptPartial"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-4-Realtime Final Transcript": {
+        "name": "Realtime Final Transcript",
+        "title": "Realtime Final Transcript",
+        "description": "Receive the final transcript for a completed utterance",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeTranscriptFinal"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-5-Realtime Config Updated": {
+        "name": "Realtime Config Updated",
+        "title": "Realtime Config Updated",
+        "description": "Receive the config.updated acknowledgement after a config.update",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeConfigUpdated"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-6-Realtime Pong": {
+        "name": "Realtime Pong",
+        "title": "Realtime Pong",
+        "description": "Receive the pong response to a client ping",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimePong"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-7-Realtime Session End": {
+        "name": "Realtime Session End",
+        "title": "Realtime Session End",
+        "description": "Receive the session.end summary when the session closes",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeSessionEnd"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-server-8-Realtime Error": {
+        "name": "Realtime Error",
+        "title": "Realtime Error",
+        "description": "Receive non-fatal or fatal error notifications",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeError"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-0-Realtime Audio Input": {
+        "name": "Realtime Audio Input",
+        "title": "Realtime Audio Input",
+        "description": "Send an audio chunk for real-time transcription (saaras:v4, saaras:v3-realtime)",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeAudioInput"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-1-Realtime Speech Start": {
+        "name": "Realtime Speech Start",
+        "title": "Realtime Speech Start",
+        "description": "Signal the start of an utterance (endpointing=manual only)",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeSpeechStart"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-2-Realtime Speech End": {
+        "name": "Realtime Speech End",
+        "title": "Realtime Speech End",
+        "description": "Signal the end of an utterance (endpointing=manual only)",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeSpeechEnd"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-3-Realtime Flush": {
+        "name": "Realtime Flush",
+        "title": "Realtime Flush",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeFlush"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-4-Realtime Config Update": {
+        "name": "Realtime Config Update",
+        "title": "Realtime Config Update",
+        "description": "Update session config mid-stream",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeConfigUpdate"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-5-Realtime End Session": {
+        "name": "Realtime End Session",
+        "title": "Realtime End Session",
+        "description": "Gracefully end the realtime session",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimeEnd"
+        }
+      },
+      "subpackage_speechToTextRealtimeStreaming.speechToTextRealtimeStreaming-client-6-Realtime Ping": {
+        "name": "Realtime Ping",
+        "title": "Realtime Ping",
+        "description": "Send a keepalive ping to the realtime WebSocket",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextRealtimeStreaming_realtimePing"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-server-0-Audio Output": {
+        "name": "Audio Output",
+        "title": "Audio Output",
+        "description": "Receive audio chunks from the TTS WebSocket.",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_AudioOutput"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-server-1-Event Notification": {
+        "name": "Event Notification",
+        "title": "Event Notification",
+        "description": "Receive completion event notifications from the TTS WebSocket (if send_completion_event is enabled)",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_EventResponse"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-server-2-Error Response": {
+        "name": "Error Response",
+        "title": "Error Response",
+        "description": "Receive error messages from the TTS WebSocket",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_ErrorResponse"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-client-0-Configure Connection": {
+        "name": "Configure Connection",
+        "title": "Configure Connection",
+        "description": "Send initial configuration for text-to-speech streaming",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_ConfigureConnection"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-client-1-Send Text": {
+        "name": "Send Text",
+        "title": "Send Text",
+        "description": "Send text chunk for speech synthesis",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_SendText"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-client-2-Flush Signal": {
+        "name": "Flush Signal",
+        "title": "Flush Signal",
+        "description": "Send signal to end text streaming.",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_FlushSignal"
+        }
+      },
+      "subpackage_textToSpeechStreaming.textToSpeechStreaming-client-3-Ping Signal": {
+        "name": "Ping Signal",
+        "title": "Ping Signal",
+        "description": "Send ping signal to keep the TTS WebSocket connection alive.",
+        "payload": {
+          "$ref": "#/components/schemas/textToSpeechStreaming_PingSignal"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-0-Dictate Session Begin": {
+        "name": "Dictate Session Begin",
+        "title": "Dictate Session Begin",
+        "description": "Receive session.begin after the connection opens",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateSessionBegin"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-1-Dictate Config Updated": {
+        "name": "Dictate Config Updated",
+        "title": "Dictate Config Updated",
+        "description": "Receive config.updated after a config.update takes effect",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateConfigUpdated"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-2-Dictate VAD Events": {
+        "name": "Dictate VAD Events",
+        "title": "Dictate VAD Events",
+        "description": "Receive speech start and end events (endpointing=vad only)",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateVadSpeechStart"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-3-Dictate VAD Events": {
+        "name": "Dictate VAD Events",
+        "title": "Dictate VAD Events",
+        "description": "Receive speech start and end events (endpointing=vad only)",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateVadSpeechEnd"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-4-Dictate Partial Transcript": {
+        "name": "Dictate Partial Transcript",
+        "title": "Dictate Partial Transcript",
+        "description": "Receive the live preview of the raw text",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateTranscriptPartial"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-5-Dictate Final Transcript": {
+        "name": "Dictate Final Transcript",
+        "title": "Dictate Final Transcript",
+        "description": "Receive the raw text of a turn",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateTranscriptFinal"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-6-Dictate Final Text": {
+        "name": "Dictate Final Text",
+        "title": "Dictate Final Text",
+        "description": "Receive the finished text of a turn",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateDictationFinal"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-7-Dictate Output Final": {
+        "name": "Dictate Output Final",
+        "title": "Dictate Output Final",
+        "description": "Receive the output made from the whole session",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateOutputFinal"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-8-Dictate Pong": {
+        "name": "Dictate Pong",
+        "title": "Dictate Pong",
+        "description": "Receive the answer to a ping",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictatePong"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-9-Dictate Session End": {
+        "name": "Dictate Session End",
+        "title": "Dictate Session End",
+        "description": "Receive session.end, the last message after end",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateSessionEnd"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-server-10-Dictate Error": {
+        "name": "Dictate Error",
+        "title": "Dictate Error",
+        "description": "Receive an error",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateError"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-0-Dictate Audio Input": {
+        "name": "Dictate Audio Input",
+        "title": "Dictate Audio Input",
+        "description": "Send an audio chunk for live dictation",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateAudioInput"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-1-Dictate Speech Start": {
+        "name": "Dictate Speech Start",
+        "title": "Dictate Speech Start",
+        "description": "Start a turn (endpointing=manual only)",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateSpeechStart"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-2-Dictate Speech End": {
+        "name": "Dictate Speech End",
+        "title": "Dictate Speech End",
+        "description": "End the turn (endpointing=manual only)",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateSpeechEnd"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-3-Dictate Flush": {
+        "name": "Dictate Flush",
+        "title": "Dictate Flush",
+        "description": "End the turn, same as speech_end",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateFlush"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-4-Dictate Config Update": {
+        "name": "Dictate Config Update",
+        "title": "Dictate Config Update",
+        "description": "Change style, vocabulary, context or other session settings",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateConfigUpdate"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-5-Dictate End Session": {
+        "name": "Dictate End Session",
+        "title": "Dictate End Session",
+        "description": "Finish the open turn and end the session",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictateEnd"
+        }
+      },
+      "subpackage_dictateStreaming.dictateStreaming-client-6-Dictate Ping": {
+        "name": "Dictate Ping",
+        "title": "Dictate Ping",
+        "description": "Keep a quiet socket open",
+        "payload": {
+          "$ref": "#/components/schemas/dictateStreaming_dictatePing"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-server-0-Voice Cloning Audio Output": {
+        "name": "Voice Cloning Audio Output",
+        "title": "Voice Cloning Audio Output",
+        "description": "Receive audio chunks from the voice-cloning WebSocket",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningAudioOutput"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-server-1-Voice Cloning Event Notification": {
+        "name": "Voice Cloning Event Notification",
+        "title": "Voice Cloning Event Notification",
+        "description": "Receive completion event notifications from the voice-cloning WebSocket (if send_completion_event is enabled)",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningEventResponse"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-server-2-Voice Cloning Error Response": {
+        "name": "Voice Cloning Error Response",
+        "title": "Voice Cloning Error Response",
+        "description": "Receive error messages from the voice-cloning WebSocket",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningErrorResponse"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-client-0-Voice Cloning Configure Connection": {
+        "name": "Voice Cloning Configure Connection",
+        "title": "Voice Cloning Configure Connection",
+        "description": "Send initial configuration for voice-cloning streaming",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningConfigureConnection"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-client-1-Voice Cloning Send Text": {
+        "name": "Voice Cloning Send Text",
+        "title": "Voice Cloning Send Text",
+        "description": "Send text chunk for voice-cloning speech synthesis",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningSendText"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-client-2-Voice Cloning Flush Signal": {
+        "name": "Voice Cloning Flush Signal",
+        "title": "Voice Cloning Flush Signal",
+        "description": "Send signal to end text streaming for voice cloning",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningFlushSignal"
+        }
+      },
+      "subpackage_voiceCloningStreaming.voiceCloningStreaming-client-3-Voice Cloning Ping Signal": {
+        "name": "Voice Cloning Ping Signal",
+        "title": "Voice Cloning Ping Signal",
+        "description": "Send ping signal to keep the voice-cloning WebSocket connection alive",
+        "payload": {
+          "$ref": "#/components/schemas/voiceCloningStreaming_VoiceCloningPingSignal"
+        }
+      },
+      "subpackage_speechToTextStreaming.speechToTextStreaming-client-0-Audio Transcription Message": {
+        "name": "Audio Transcription Message",
+        "title": "Audio Transcription Message",
+        "description": "Send audio data for real-time speech to text streaming",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextStreaming_audioMessage"
+        }
+      },
+      "subpackage_speechToTextStreaming.speechToTextStreaming-client-1-Speech Flush Signal": {
+        "name": "Speech Flush Signal",
+        "title": "Speech Flush Signal",
+        "description": "Send signal to flush audio buffer and finalize transcription",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextStreaming_flushSignal"
+        }
+      },
+      "subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-client-0-Audio Translation Message": {
+        "name": "Audio Translation Message",
+        "title": "Audio Translation Message",
+        "description": "Send audio data for real-time speech to text streaming with translation",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextTranslateStreaming_audioMessage"
+        }
+      },
+      "subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-client-1-Translation Config Message": {
+        "name": "Translation Config Message",
+        "title": "Translation Config Message",
+        "description": "Send configuration for speech to text streaming with translation",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextTranslateStreaming_configMessage"
+        }
+      },
+      "subpackage_speechToTextTranslateStreaming.speechToTextTranslateStreaming-client-2-Speech Translate Flush Signal": {
+        "name": "Speech Translate Flush Signal",
+        "title": "Speech Translate Flush Signal",
+        "description": "Send signal to flush audio buffer and finalize transcription and translation",
+        "payload": {
+          "$ref": "#/components/schemas/speechToTextTranslateStreaming_flushSignal"
+        }
+      }
+    },
+    "schemas": {
+      "speechToTextRealtimeStreaming_language_code": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "en-IN",
+          "hi-IN",
+          "bn-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "or-IN",
+          "pa-IN",
+          "ta-IN",
+          "te-IN",
+          "gu-IN",
+          "as-IN",
+          "ur-IN",
+          "ne-IN",
+          "kok-IN",
+          "ks-IN",
+          "sd-IN",
+          "sa-IN",
+          "sat-IN",
+          "mni-IN",
+          "brx-IN",
+          "mai-IN",
+          "doi-IN"
+        ],
+        "description": "BCP-47 language code of the input audio. **Required.**\n\n**Supported languages (saaras:v4 and saaras:v3-realtime):**\n- `auto`: Adaptive automatic language detection\n- `en-IN`: English\n- `hi-IN`: Hindi\n- `bn-IN`: Bengali\n- `kn-IN`: Kannada\n- `ml-IN`: Malayalam\n- `mr-IN`: Marathi\n- `or-IN`: Odia\n- `pa-IN`: Punjabi\n- `ta-IN`: Tamil\n- `te-IN`: Telugu\n- `gu-IN`: Gujarati\n- `as-IN`: Assamese\n- `ur-IN`: Urdu\n- `ne-IN`: Nepali\n- `kok-IN`: Konkani\n- `ks-IN`: Kashmiri\n- `sd-IN`: Sindhi\n- `sa-IN`: Sanskrit\n- `sat-IN`: Santali\n- `mni-IN`: Manipuri\n- `brx-IN`: Bodo\n- `mai-IN`: Maithili\n- `doi-IN`: Dogri\n",
+        "title": "speechToTextRealtimeStreaming_language_code"
+      },
+      "speechToTextRealtimeStreaming_model": {
+        "type": "string",
+        "enum": [
+          "saaras:v4",
+          "saaras:v3-realtime"
+        ],
+        "default": "saaras:v4",
+        "description": "Speech-to-text model for this endpoint. `saaras:v4` (default) or `saaras:v3-realtime` (legacy; use `saaras:v4`).\n",
+        "title": "speechToTextRealtimeStreaming_model"
+      },
+      "speechToTextRealtimeStreaming_stream_type": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "simulated"
+        ],
+        "default": "balanced",
+        "description": "Controls audio chunking and latency behaviour.\n\n- **fast**: Partials at low latency.\n- **balanced** (default): Partials with better accuracy.\n- **simulated**: No partials.\n",
+        "title": "speechToTextRealtimeStreaming_stream_type"
+      },
+      "speechToTextRealtimeStreaming_mode": {
+        "type": "string",
+        "enum": [
+          "transcribe",
+          "translate",
+          "verbatim",
+          "translit",
+          "codemix"
+        ],
+        "default": "transcribe",
+        "description": "Task applied on the final transcript, not on partial transcripts.\nStreaming partials are always straight transcription regardless of\nthis value.\n\n- **transcribe** (default): Standard transcription in the source language script.\n- **translate**: Translation to English.\n- **verbatim**: Exact transcription in the original script (includes disfluencies).\n- **translit**: Transliteration to Latin script.\n- **codemix**: Code-mixed output (native + English).\n",
+        "title": "speechToTextRealtimeStreaming_mode"
+      },
+      "speechToTextRealtimeStreaming_endpointing": {
+        "type": "string",
+        "enum": [
+          "vad",
+          "manual"
+        ],
+        "default": "vad",
+        "description": "Turn detection strategy.\n\n- **vad** (default): Voice Activity Detection automatically detects turn boundaries.\n- **manual**: The client delimits turns with `speech_start` / `speech_end` events.\n",
+        "title": "speechToTextRealtimeStreaming_endpointing"
+      },
+      "speechToTextRealtimeStreaming_encoding": {
+        "type": "string",
+        "enum": [
+          "linear16",
+          "linear32",
+          "mulaw",
+          "alaw"
+        ],
+        "default": "linear16",
+        "description": "Audio encoding of the input stream. **Mono only.**\n",
+        "title": "speechToTextRealtimeStreaming_encoding"
+      },
+      "speechToTextRealtimeStreaming_sample_rate": {
+        "type": "string",
+        "enum": [
+          "16000",
+          "8000"
+        ],
+        "description": "Audio sample rate in Hz. Must match the actual audio.\n\n**Accepted values:**\n- `8000`\n- `16000` (default)\n\nAny other value closes the connection with code `4000`.\n",
+        "title": "speechToTextRealtimeStreaming_sample_rate"
+      },
+      "speechToTextRealtimeStreaming_return_timestamps": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "default": "false",
+        "description": "When `true`, adds one `start_s` / `end_s` pair per utterance to\n`transcript.final`. For per-word times, use `timestamp_granularity=word`;\nyou can send both.\n",
+        "title": "speechToTextRealtimeStreaming_return_timestamps"
+      },
+      "speechToTextRealtimeStreaming_timestamp_granularity": {
+        "type": "string",
+        "enum": [
+          "word"
+        ],
+        "description": "Set to `word` to add a `words` list to every `transcript.final`: one\n`{text, start, end}` entry per word, in seconds from the start of the\nstream. Same format as the REST and Batch APIs.\n\n**Only supported with `model=\"saaras:v4\"`** in `transcribe`, `codemix`,\n`verbatim`, and `translit` mode. `word` is the only accepted value;\nfor segment-level times, use `return_timestamps=true`.\n\nAny other model, `mode=translate`, or any other value (including\n`segment`) is rejected when you connect: the server sends a fatal\n`invalid_request` error (`status_code` 400) instead of\n`session.begin`, then closes with code `4000`.\n\nSet at connect only. In a `config.update` it is ignored, and switching\nto `mode=translate` mid-call is refused with a non-fatal\n`invalid_config` error.\n",
+        "title": "speechToTextRealtimeStreaming_timestamp_granularity"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionBeginEvent": {
+        "type": "string",
+        "enum": [
+          "session.begin"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionBeginEvent"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionBeginConfig": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "language_code": {
+            "type": "string"
+          },
+          "encoding": {
+            "type": "string"
+          },
+          "sample_rate": {
+            "type": "integer"
+          },
+          "stream_type": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "turn_detection": {
+            "type": "string",
+            "description": "Endpointing strategy, echoed as turn_detection (vad / manual)"
+          },
+          "threshold": {
+            "type": "string",
+            "title": "float"
+          },
+          "prefix_padding_ms": {
+            "type": "integer"
+          },
+          "silence_duration_ms": {
+            "type": "integer"
+          },
+          "min_speech_duration_ms": {
+            "type": "integer"
+          },
+          "return_timestamps": {
+            "type": "boolean"
+          },
+          "timestamp_granularity": {
+            "type": "string",
+            "description": "Echoed as `word` when word timestamps are on; absent otherwise."
+          }
+        },
+        "description": "Resolved server-side session configuration",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionBeginConfig"
+      },
+      "speechToTextRealtimeStreaming_realtimeSessionBegin": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionBeginEvent"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Per-connection correlation id (quote it in support/debugging)"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionBeginConfig",
+            "description": "Resolved server-side session configuration"
+          }
+        },
+        "required": [
+          "event",
+          "request_id"
+        ],
+        "description": "Sent immediately after the connection is accepted. The `config` block\nechoes the resolved surface. Note that the endpointing field is echoed as\n`turn_detection` (`vad` / `manual`), not `endpointing`.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeSessionBegin"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeVadSpeechStartEvent": {
+        "type": "string",
+        "enum": [
+          "vad.speech_start"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeVadSpeechStartEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeVadSpeechStart": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeVadSpeechStartEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based utterance counter for the session"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "float",
+            "description": "VAD confidence (0.0–1.0)"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx"
+        ],
+        "description": "Emitted when VAD detects the start of speech (endpointing=vad only).",
+        "title": "speechToTextRealtimeStreaming_realtimeVadSpeechStart"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeVadSpeechEndEvent": {
+        "type": "string",
+        "enum": [
+          "vad.speech_end"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeVadSpeechEndEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeVadSpeechEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeVadSpeechEndEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based utterance counter for the session"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "float",
+            "description": "VAD confidence (0.0–1.0)"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx"
+        ],
+        "description": "Emitted when VAD detects end of speech (endpointing=vad only).",
+        "title": "speechToTextRealtimeStreaming_realtimeVadSpeechEnd"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptPartialEvent": {
+        "type": "string",
+        "enum": [
+          "transcript.partial"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptPartialEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeTranscriptPartial": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptPartialEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based utterance counter for the session"
+          },
+          "text": {
+            "type": "string",
+            "description": "Partial transcript text so far"
+          },
+          "language": {
+            "type": "string",
+            "description": "Detected language. Present only when `language_code=auto` was\nselected on the connection.\n"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx",
+          "text"
+        ],
+        "description": "Streaming partial result during an active utterance (not sent in\n`simulated`). Partials always stream straight transcription in the sticky\nlanguage. No `confidence` is emitted.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeTranscriptPartial"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptFinalEvent": {
+        "type": "string",
+        "enum": [
+          "transcript.final"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptFinalEvent"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptFinalWordsItems": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The word as it appears in `text`."
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "float",
+            "description": "When the word starts, in seconds from the start of the stream.\n`null` if the word couldn't be timed.\n"
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "float",
+            "description": "When the word ends, in seconds from the start of the stream.\n`null` if the word couldn't be timed.\n"
+          }
+        },
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptFinalWordsItems"
+      },
+      "speechToTextRealtimeStreaming_realtimeTranscriptFinal": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptFinalEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based utterance counter for the session"
+          },
+          "text": {
+            "type": "string",
+            "description": "Final transcript text for the utterance"
+          },
+          "language": {
+            "type": "string",
+            "description": "Detected language (BCP-47, e.g. `gu-IN`). Present only when\n`language_code=auto` was selected on the connection.\n"
+          },
+          "language_confidence": {
+            "type": "string",
+            "title": "float",
+            "description": "Detection confidence (0.0–1.0). Present only when\n`language_code=auto` was selected on the connection.\n"
+          },
+          "start_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Segment start (seconds since stream start). Present only when\n`return_timestamps=true`.\n"
+          },
+          "end_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Segment end (seconds since stream start). Present only when\n`return_timestamps=true`.\n"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeTranscriptFinalWordsItems"
+            },
+            "description": "Word-level timestamps, one entry per word of `text`, in the same\norder. Present only when `timestamp_granularity=word`.\n\nWith `with_diarization=true`, `words` holds the diarized list\ninstead (`word`, `start_s`, `end_s`, `speaker`, ...), and this\n`{text, start, end}` list isn't added on top.\n"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx",
+          "text"
+        ],
+        "description": "Emitted once per utterance when finalization completes by the\nnon-streaming finalizer. No `confidence` is emitted. Per-word times are\nincluded only with `timestamp_granularity=word`.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeTranscriptFinal"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdatedEvent": {
+        "type": "string",
+        "enum": [
+          "config.updated"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdatedEvent"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdatedConfig": {
+        "type": "object",
+        "properties": {},
+        "description": "The session's configuration after the update, in the same shape as `session.begin.config`.",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdatedConfig"
+      },
+      "speechToTextRealtimeStreaming_realtimeConfigUpdated": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdatedEvent"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The changes that were applied, each as `key=value` (for example\n`mode=verbatim`). Empty when nothing changed, such as when the\nupdate only carried connection-only keys like `timestamp_granularity`.\n"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdatedConfig",
+            "description": "The session's configuration after the update, in the same shape as `session.begin.config`."
+          }
+        },
+        "required": [
+          "event",
+          "applied"
+        ],
+        "description": "Acknowledges a config.update, listing the changes that were applied and\nthe session's resolved configuration after the update.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeConfigUpdated"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimePongEvent": {
+        "type": "string",
+        "enum": [
+          "pong"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimePongEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimePong": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimePongEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Response to a client ping.",
+        "title": "speechToTextRealtimeStreaming_realtimePong"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionEndEvent": {
+        "type": "string",
+        "enum": [
+          "session.end"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionEndEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeSessionEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSessionEndEvent"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Per-connection correlation id"
+          },
+          "total_duration_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Total wall-clock session duration in seconds"
+          },
+          "total_utterances": {
+            "type": "integer",
+            "description": "Number of utterances processed during the session"
+          },
+          "audio_duration_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Total audio duration processed in seconds (the billed audio quantity)"
+          }
+        },
+        "required": [
+          "event",
+          "request_id"
+        ],
+        "description": "Sent when the session closes (client `end`, inactivity timeout, max\nduration, or server error). Keyed by `request_id` (not `session_id`).\n",
+        "title": "speechToTextRealtimeStreaming_realtimeSessionEnd"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeErrorEvent": {
+        "type": "string",
+        "enum": [
+          "error"
+        ],
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeErrorEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeError": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeErrorEvent"
+          },
+          "code": {
+            "type": "string",
+            "description": "Machine-readable error code"
+          },
+          "is_fatal": {
+            "type": "boolean",
+            "description": "Whether the error is fatal (the connection will be closed)"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable error message"
+          },
+          "status_code": {
+            "type": "integer",
+            "description": "HTTP-equivalent status code, present on fatal rejections\n(e.g. `401`, `403`, `503`, `400`, `408`, `413`, `500`). Useful\nbecause the WebSocket close reason string is capped at 123 bytes.\n"
+          }
+        },
+        "required": [
+          "event",
+          "code",
+          "is_fatal",
+          "message"
+        ],
+        "description": "Non-fatal or fatal error notification. The wire payload always carries\n`event`, `code`, `is_fatal`, and `message`, plus an optional\n`status_code` on fatal rejections.\n\n**WebSocket close codes:**\n- `1003`: Rate limit exceeded, quota exhausted, or invalid subscription key.\n- `1008`: Inactivity timeout (no audio received for 60 seconds).\n- `1011`: Internal server error.\n- `4000`: Application rejection (beta denied, invalid model, unsupported `language_code` / query param, gRPC backend unavailable). The close reason string is capped at 123 bytes.\n\n**Known error codes:**\n- `invalid_request` (fatal): A missing or invalid connection parameter (for example no `language_code`, an unsupported `sample_rate` or `encoding`, an out-of-range `threshold`, `keyterms` on `saaras:v3-realtime`, or an unsupported `timestamp_granularity` value, model, or mode).\n- `invalid_model` (fatal): `model` is not `saaras:v4` or `saaras:v3-realtime`.\n- `invalid_subscription_key` (fatal): Missing or invalid API key (`status_code` 401).\n- `inactivity_timeout` (fatal): No audio received for 60 seconds (`status_code` 408).\n- `chunk_too_large` (non-fatal): One `audio_input` frame exceeds the per-frame cap (16,000 bytes on `stream_type` `fast`). The session stays open.\n- `invalid_config` (non-fatal): A `config.update` value was rejected (e.g. changing `stream_type` to/from `simulated`, or `mode=translate` on a session with `timestamp_granularity=word`). The session continues with the previous config.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeError"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeAudioInputEvent": {
+        "type": "string",
+        "enum": [
+          "audio_input"
+        ],
+        "default": "audio_input",
+        "description": "Event type identifier",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeAudioInputEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeAudioInput": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeAudioInputEvent",
+            "description": "Event type identifier"
+          },
+          "audio": {
+            "type": "string",
+            "format": "base64",
+            "description": "Audio bytes as a base64-encoded string"
+          }
+        },
+        "required": [
+          "event",
+          "audio"
+        ],
+        "description": "Audio chunk sent as a JSON message. The audio must be provided as a\nbase64-encoded string in the `audio` field.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeAudioInput"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSpeechStartEvent": {
+        "type": "string",
+        "enum": [
+          "speech_start"
+        ],
+        "default": "speech_start",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSpeechStartEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeSpeechStart": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSpeechStartEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Signals the beginning of an utterance (endpointing=manual only). The\nserver starts streaming partial results.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeSpeechStart"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSpeechEndEvent": {
+        "type": "string",
+        "enum": [
+          "speech_end"
+        ],
+        "default": "speech_end",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSpeechEndEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeSpeechEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeSpeechEndEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Signals end of speech for the current utterance (endpointing=manual\nonly). The server finalizes the transcript.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeSpeechEnd"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeFlushEvent": {
+        "type": "string",
+        "enum": [
+          "flush"
+        ],
+        "default": "flush",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeFlushEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeFlush": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeFlushEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Force-finalizes buffered audio (endpointing=manual only). The server\nruns finalization on whatever audio has been buffered so far.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeFlush"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateEvent": {
+        "type": "string",
+        "enum": [
+          "config.update"
+        ],
+        "default": "config.update",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateEvent"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateMode": {
+        "type": "string",
+        "enum": [
+          "transcribe",
+          "translate",
+          "verbatim",
+          "translit",
+          "codemix"
+        ],
+        "description": "Non-streaming task selector. Boundary-gated.",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateMode"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateStreamType": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced"
+        ],
+        "description": "`fast`↔`balanced` swap. Boundary-gated. Changing to/from `simulated` is rejected.",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateStreamType"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateEndpointing": {
+        "type": "string",
+        "enum": [
+          "vad",
+          "manual"
+        ],
+        "description": "`vad`/`manual` swap. Boundary-gated.",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateEndpointing"
+      },
+      "speechToTextRealtimeStreaming_realtimeConfigUpdate": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateEvent"
+          },
+          "language_code": {
+            "type": "string",
+            "description": "Re-arms auto-LID and resets the sticky language. Boundary-gated."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Non-streaming context hint (empty string clears it). Boundary-gated."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateMode",
+            "description": "Non-streaming task selector. Boundary-gated."
+          },
+          "stream_type": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateStreamType",
+            "description": "`fast`↔`balanced` swap. Boundary-gated. Changing to/from `simulated` is rejected."
+          },
+          "endpointing": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeConfigUpdateEndpointing",
+            "description": "`vad`/`manual` swap. Boundary-gated."
+          },
+          "threshold": {
+            "type": "string",
+            "title": "float",
+            "description": "VAD activation threshold; applied immediately (vad only)."
+          },
+          "silence_duration_ms": {
+            "type": "integer",
+            "description": "End-of-turn silence; applied immediately (vad only)."
+          },
+          "min_speech_duration_ms": {
+            "type": "integer",
+            "description": "Minimum speech duration; applied immediately (vad only)."
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Updates session config mid-stream. `language_code`, `mode`, `prompt`,\n`stream_type`, and `endpointing` are boundary-gated: validated on arrival\nbut deferred and applied at the next utterance boundary while an utterance\nis in progress, so each utterance's partials and final use one consistent\nconfig snapshot. The VAD detector knobs (`threshold`,\n`silence_duration_ms`, `min_speech_duration_ms`) apply immediately on the\nnext VAD rebuild and are ignored under `endpointing=manual`. Changing\n`stream_type` to/from `simulated` is rejected (`invalid_config`).\n\nThe server replies with `config.updated` (listing the applied keys), or an\n`error` with code `invalid_config` on a rejected value.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeConfigUpdate"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeEndEvent": {
+        "type": "string",
+        "enum": [
+          "end"
+        ],
+        "default": "end",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeEndEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimeEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimeEndEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Gracefully ends the session. The server finalizes any pending utterance,\nsends the remaining transcripts, and then sends `session.end`. The server\ndoes not close the socket: close it from your client after you receive\n`session.end`.\n",
+        "title": "speechToTextRealtimeStreaming_realtimeEnd"
+      },
+      "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimePingEvent": {
+        "type": "string",
+        "enum": [
+          "ping"
+        ],
+        "default": "ping",
+        "title": "ChannelsSpeechToTextRealtimeStreamingMessagesRealtimePingEvent"
+      },
+      "speechToTextRealtimeStreaming_realtimePing": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextRealtimeStreamingMessagesRealtimePingEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Keepalive ping.",
+        "title": "speechToTextRealtimeStreaming_realtimePing"
+      },
+      "textToSpeechStreaming_model": {
+        "type": "string",
+        "enum": [
+          "bulbul:v3",
+          "bulbul:v4-flash"
+        ],
+        "default": "bulbul:v3",
+        "description": "Text to speech model to use. Set it as the `model` query parameter on the connection URL.\n- **bulbul:v4-flash**: the latest model, recommended for new integrations. Same messages as bulbul:v3, with 200+ persona voices.\n- **bulbul:v3**: the API default when omitted. 37 named speakers.\n",
+        "title": "textToSpeechStreaming_model"
+      },
+      "textToSpeechStreaming_send_completion_event": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "default": "false",
+        "description": "Set it as the `send_completion_event` query parameter on the connection URL. When `true`, an `event` message with `event_type` `final` is sent after the last audio chunk of each flush. Default is `false`, and it has no effect when sent inside a `config` message.",
+        "title": "textToSpeechStreaming_send_completion_event"
+      },
+      "ChannelsTextToSpeechStreamingMessagesAudioOutputType": {
+        "type": "string",
+        "enum": [
+          "audio"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesAudioOutputType"
+      },
+      "ChannelsTextToSpeechStreamingMessagesAudioOutputData": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "description": "MIME type of the audio content, such as `audio/mpeg` for MP3 (the default) or `audio/wav`."
+          },
+          "audio": {
+            "type": "string",
+            "format": "base64",
+            "description": "Base64-encoded audio data ready for playback or download"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Unique identifier for the request"
+          }
+        },
+        "required": [
+          "content_type",
+          "audio"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesAudioOutputData"
+      },
+      "textToSpeechStreaming_AudioOutput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesAudioOutputType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesAudioOutputData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "textToSpeechStreaming_AudioOutput"
+      },
+      "ChannelsTextToSpeechStreamingMessagesEventResponseType": {
+        "type": "string",
+        "enum": [
+          "event"
+        ],
+        "description": "Message type identifier for events",
+        "title": "ChannelsTextToSpeechStreamingMessagesEventResponseType"
+      },
+      "ChannelsTextToSpeechStreamingMessagesEventResponseDataEventType": {
+        "type": "string",
+        "enum": [
+          "final"
+        ],
+        "description": "Type of event that occurred",
+        "title": "ChannelsTextToSpeechStreamingMessagesEventResponseDataEventType"
+      },
+      "ChannelsTextToSpeechStreamingMessagesEventResponseData": {
+        "type": "object",
+        "properties": {
+          "event_type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesEventResponseDataEventType",
+            "description": "Type of event that occurred"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable description of the event"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 timestamp when the event occurred"
+          }
+        },
+        "required": [
+          "event_type"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesEventResponseData"
+      },
+      "textToSpeechStreaming_EventResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesEventResponseType",
+            "description": "Message type identifier for events"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesEventResponseData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "description": "Event notification message sent when specific events occur during TTS processing",
+        "title": "textToSpeechStreaming_EventResponse"
+      },
+      "ChannelsTextToSpeechStreamingMessagesErrorResponseType": {
+        "type": "string",
+        "enum": [
+          "error"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesErrorResponseType"
+      },
+      "ChannelsTextToSpeechStreamingMessagesErrorResponseData": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer",
+            "description": "Error code for programmatic handling. Invalid messages and settings usually return 422. Settings rejected by the model, such as a sample rate above 24000, return 400. An idle connection returns 408 before it closes, and unexpected failures return 500.\n"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any type"
+            },
+            "description": "Additional error details and context information"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Unique identifier for the request"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesErrorResponseData"
+      },
+      "textToSpeechStreaming_ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesErrorResponseType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesErrorResponseData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "textToSpeechStreaming_ErrorResponse"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionType": {
+        "type": "string",
+        "enum": [
+          "config"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionType"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataModel": {
+        "type": "string",
+        "enum": [
+          "bulbul:v3",
+          "bulbul:v4-flash"
+        ],
+        "default": "bulbul:v3",
+        "description": "Ignored in the config message. Set the model with the `model` query parameter on the connection URL (`bulbul:v3` or `bulbul:v4-flash`). A speaker that does not belong to the connection's model returns an error.\n",
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataModel"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataLanguageCode": {
+        "type": "string",
+        "enum": [
+          "bn-IN",
+          "en-IN",
+          "gu-IN",
+          "hi-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "od-IN",
+          "pa-IN",
+          "ta-IN",
+          "te-IN"
+        ],
+        "description": "The language of the text in BCP-47 format",
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataLanguageCode"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeaker": {
+        "type": "string",
+        "enum": [
+          "aditya",
+          "ritu",
+          "priya",
+          "neha",
+          "rahul",
+          "pooja",
+          "rohan",
+          "simran",
+          "kavya",
+          "amit",
+          "dev",
+          "ishita",
+          "shreya",
+          "ratan",
+          "varun",
+          "manan",
+          "sumit",
+          "roopa",
+          "kabir",
+          "aayan",
+          "shubh",
+          "ashutosh",
+          "advait",
+          "anand",
+          "tanya",
+          "tarun",
+          "sunny",
+          "mani",
+          "gokul",
+          "vijay",
+          "shruti",
+          "suhani",
+          "mohit",
+          "kavitha",
+          "rehan",
+          "soham",
+          "rupali",
+          "arnab_bn_conversation",
+          "roopa_bn_conversational",
+          "bimal_bn_suspense",
+          "aditi_en_stories",
+          "aparna_en_companion",
+          "aparna_en_edtech",
+          "ashwin_en_sports",
+          "ashwin_en_sports_energetic",
+          "chandrika_en_stories",
+          "dev_en_recovery",
+          "dev_en_conversational",
+          "deven_en_conversation",
+          "ishita_en_customer",
+          "ishita_en_medical",
+          "ishita_en_numbers",
+          "ishita_en_social",
+          "ishita_en_stories",
+          "kalpit_en_edtech",
+          "nachiket_en_ads",
+          "neha_en_customer",
+          "neha_en_latenight",
+          "nupur_en_kids",
+          "ojas_en_social",
+          "ritu_en_edtech",
+          "ritu_en_latenight",
+          "ritu_en_medical",
+          "ritu_en_reels",
+          "rohan_en_recovery",
+          "roopa_en_conversational",
+          "rustom_en_suspense",
+          "sanchita_en_companion",
+          "sanchita_en_insurance",
+          "sanchita_en_recovery",
+          "sanchita_en_market",
+          "sanchita_en_social",
+          "shabana_en_edtech",
+          "shalini_en_companion",
+          "shalini_en_customer",
+          "shubh_en_narration",
+          "shubh_en_numbers",
+          "shubh_en_ads",
+          "shubh_en_recovery",
+          "shubh_en_audiobook",
+          "shubh_en_narration_gentle",
+          "shubh_en_sports",
+          "simran_en_narration",
+          "simran_en_automobile",
+          "simran_en_conversation",
+          "simran_en_customer",
+          "simran_en_edtech",
+          "simran_en_edtech_bot",
+          "simran_en_sales",
+          "simran_en_recovery",
+          "simran_en_ads",
+          "simran_en_therapist",
+          "sunny_en_social",
+          "varun_en_ads",
+          "varun_en_suspense",
+          "zarina_en_conversation",
+          "amelia_en_conversational",
+          "sophia_en_conversational",
+          "girish_en_documentary",
+          "girish_en_devotional",
+          "payal_en_edtech",
+          "sarang_en_narration",
+          "ishita_enhi_companion",
+          "ishita_enhi_customer",
+          "ishita_enhi_customer_expressive",
+          "sanchita_enhi_companion",
+          "shalini_enhi_companion",
+          "shalini_enhi_customer",
+          "shubh_enhi_companion",
+          "shubh_enhi_ads",
+          "shubh_enhi_banking",
+          "simran_enhi_companion",
+          "simran_enhi_customer",
+          "simran_enhi_banking_expressive",
+          "sunny_enhi_customer",
+          "bhavik_gu_conversation",
+          "pooja_gu_conversational",
+          "pooja_gu_customer",
+          "aayan_hi_conversational",
+          "amit_hi_conversational",
+          "ashutosh_hi_conversational",
+          "kabir_hi_conversational",
+          "kavya_hi_conversational",
+          "manan_hi_conversational",
+          "rahul_hi_conversational",
+          "sumit_hi_conversational",
+          "aditya_hi_conversational",
+          "aditya_hi_sales",
+          "anand_hi_documentary",
+          "anand_hi_news",
+          "aparna_hi_customer",
+          "aparna_hi_kyc",
+          "ashok_hi_character",
+          "ashok_hi_news",
+          "chhavi_hi_kids",
+          "ishita_hi_ads",
+          "ishita_hi_edtech",
+          "ishita_hi_banking",
+          "ishita_hi_ads_informal",
+          "ishita_hi_devotional",
+          "ishita_hi_numbers",
+          "ishita_hi_social",
+          "kunal_hi_kids",
+          "mahesh_hi_documentary",
+          "mani_hi_devotional",
+          "mani_hi_conversational",
+          "mohit_hi_conversational",
+          "nachiket_hi_devotional",
+          "priya_hi_recovery",
+          "ratan_hi_latenight",
+          "ratan_hi_customer_expressive",
+          "ratan_hi_documentary",
+          "ratan_hi_devotional",
+          "ratan_hi_recovery",
+          "ratan_hi_social",
+          "ratan_hi_sports",
+          "ratan_hi_latenight_warm",
+          "rehan_hi_social",
+          "ritu_hi_customer_utility",
+          "ritu_hi_kids",
+          "ritu_hi_conversation",
+          "ritu_hi_customer",
+          "ritu_hi_edtech",
+          "ritu_hi_ads_formal",
+          "ritu_hi_banking",
+          "ritu_hi_ads_informal",
+          "ritu_hi_insurance",
+          "ritu_hi_edtech_bot",
+          "ritu_hi_medical",
+          "ritu_hi_sales",
+          "ritu_hi_reels",
+          "ritu_hi_social",
+          "ritu_hi_customer_warm",
+          "ritu_hi_social_lively",
+          "roopa_hi_companion",
+          "roopa_hi_narration",
+          "roopa_hi_recovery",
+          "roopa_hi_market",
+          "roopa_hi_conversational",
+          "sanchita_hi_assistant",
+          "sanchita_hi_edtech",
+          "sanchita_hi_banking",
+          "sanchita_hi_feedback",
+          "sanchita_hi_ads_formal",
+          "sanchita_hi_ads_informal",
+          "sanchita_hi_interview",
+          "sanchita_hi_romantic",
+          "sanchita_hi_market",
+          "sanchita_hi_social",
+          "sanchita_hi_kyc",
+          "sarika_hi_conversation",
+          "shalini_hi_companion",
+          "shalini_hi_social",
+          "shreya_hi_conversational",
+          "shreya_hi_news",
+          "shruti_hi_edtech",
+          "shubh_hi_customer",
+          "shubh_hi_ecomm",
+          "shubh_hi_stories_mixed",
+          "shubh_hi_devotional",
+          "shubh_hi_ads",
+          "shubh_hi_recovery",
+          "shubh_hi_stories_dramatic",
+          "simran_hi_assistant",
+          "simran_hi_narration",
+          "simran_hi_automobile",
+          "simran_hi_conversation",
+          "simran_hi_news_breaking",
+          "simran_hi_social_energetic",
+          "simran_hi_social_excited",
+          "simran_hi_latenight",
+          "simran_hi_news",
+          "simran_hi_recovery",
+          "simran_hi_sales",
+          "suchitra_hi_ecomm",
+          "suhani_hi_social",
+          "sunny_hi_ads",
+          "sunny_hi_reels",
+          "tarun_hi_conversational",
+          "tarun_hi_sales",
+          "chaitra_hi_customer",
+          "shilpa_hi_narration",
+          "tanya_hi_narration",
+          "aarti_hi_customer",
+          "advait_hi_character",
+          "aryaman_hi_ads",
+          "chirag_hi_social",
+          "girish_hi_devotional",
+          "mukul_hi_ads",
+          "mukul_hi_suspense",
+          "suman_hi_companion",
+          "vaibhav_hi_social",
+          "vandana_hi_ecomm",
+          "vipul_hi_social",
+          "chaitra_kn_conversation",
+          "chaitra_kn_narration",
+          "chetan_kn_conversation",
+          "suchitra_kn_narration",
+          "darshan_kn_customer",
+          "hamsa_kn_narration",
+          "manjunath_kn_ivr",
+          "prajwal_kn_narration",
+          "sahana_kn_customer",
+          "spoorthi_kn_customer",
+          "yashas_kn_sales",
+          "anagha_ml_companion",
+          "midhun_ml_companion",
+          "nimisha_ml_companion",
+          "sreejith_ml_customer",
+          "ishita_mr_conversational",
+          "mrunal_mr_narration",
+          "neha_mr_narration",
+          "nilesh_mr_conversation",
+          "ritu_mr_insurance",
+          "ritu_mr_narration",
+          "rupali_mr_stories",
+          "soham_mr_narration",
+          "mukul_mr_stories",
+          "ashis_or_customer",
+          "barsha_or_stories",
+          "debasish_or_narration",
+          "ipsita_or_customer",
+          "jyotirmayee_or_edtech",
+          "manas_or_customer",
+          "niranjan_or_companion",
+          "prasanta_or_documentary",
+          "rashmita_or_companion",
+          "snigdha_or_customer",
+          "soumya_or_stories",
+          "subhashree_or_customer",
+          "anand_pa_conversation",
+          "anand_pa_customer",
+          "harpreet_pa_narration",
+          "jaspal_pa_banking",
+          "gokul_ta_narration",
+          "aravind_ta_ads",
+          "aravind_ta_suspense",
+          "vijay_ta_narration",
+          "arun_ta_customer",
+          "ilango_ta_customer",
+          "meenakshi_ta_narration",
+          "nila_ta_customer",
+          "senthil_ta_documentary",
+          "thenmozhi_ta_customer",
+          "kavitha_te_conversation",
+          "kavitha_te_narration",
+          "pooja_te_conversation",
+          "tarun_te_narration",
+          "bindu_te_customer",
+          "charan_te_companion",
+          "chiranjeevi_te_stories",
+          "harika_te_stories_dramatic",
+          "lavanya_te_narration",
+          "mounika_te_narration",
+          "raviteja_te_narration",
+          "sravani_te_companion",
+          "srinath_te_customer",
+          "venkat_te_narration"
+        ],
+        "default": "shubh",
+        "description": "The speaker voice to be used for the output audio.\n\n**Default:** shubh (for bulbul:v3). For **bulbul:v4-flash**, set `speaker` to a persona ID from the Voices guide (the v3 default is not valid).\n\n**Model Compatibility (Speakers compatible with respective model):**\n- **bulbul:v3:** shubh (default), aditya, ritu, priya, neha, rahul, pooja, rohan, simran, kavya, amit, dev, ishita, shreya, ratan, varun, manan, sumit, roopa, kabir, aayan, ashutosh, advait, anand, tanya, tarun, sunny, mani, gokul, vijay, shruti, suhani, mohit, kavitha, rehan, soham, rupali\n- **bulbul:v4-flash:** 200+ persona voices named `<name>_<language>_<style>` (e.g. `shubh_hi_devotional`, `simran_en_customer`); see the Voices guide for the full catalog\n\n**Note:** Speaker selection must match the chosen model version.\n\n**Important:** Speaker names are case-sensitive and must be lowercase (e.g., `ritu` not `Ritu`).\n",
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeaker"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeechSampleRate": {
+        "type": "string",
+        "enum": [
+          "8000",
+          "16000",
+          "22050",
+          "24000"
+        ],
+        "description": "Specifies the sample rate of the output audio. Supported values are \n8000, 16000, 22050, 24000 Hz.\n\n**Default when omitted:** 22050 Hz for all models (`bulbul:v3` and `bulbul:v4-flash`). Higher rates such as 32000 or 48000 return an error with code 400.\n",
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeechSampleRate"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataOutputAudioCodec": {
+        "type": "string",
+        "enum": [
+          "linear16",
+          "mulaw",
+          "alaw",
+          "opus",
+          "flac",
+          "aac",
+          "wav",
+          "mp3"
+        ],
+        "default": "mp3",
+        "description": "The audio format of each `audio` message. Default is `mp3`. All eight formats work. `opus` needs `speech_sample_rate` 8000, 16000 or 24000, and returns an error at 22050.\n",
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataOutputAudioCodec"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataOutputAudioBitrate": {
+        "type": "string",
+        "enum": [
+          "32k",
+          "64k",
+          "96k",
+          "128k",
+          "192k"
+        ],
+        "default": "128k",
+        "description": "The bitrate of the streamed audio. One of 32k, 64k, 96k, 128k or 192k. Default is 128k. Other values return an error.",
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataOutputAudioBitrate"
+      },
+      "ChannelsTextToSpeechStreamingMessagesConfigureConnectionData": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataModel",
+            "default": "bulbul:v3",
+            "description": "Ignored in the config message. Set the model with the `model` query parameter on the connection URL (`bulbul:v3` or `bulbul:v4-flash`). A speaker that does not belong to the connection's model returns an error.\n"
+          },
+          "language_code": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataLanguageCode",
+            "description": "The language of the text in BCP-47 format"
+          },
+          "speaker": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeaker",
+            "description": "The speaker voice to be used for the output audio.\n\n**Default:** shubh (for bulbul:v3). For **bulbul:v4-flash**, set `speaker` to a persona ID from the Voices guide (the v3 default is not valid).\n\n**Model Compatibility (Speakers compatible with respective model):**\n- **bulbul:v3:** shubh (default), aditya, ritu, priya, neha, rahul, pooja, rohan, simran, kavya, amit, dev, ishita, shreya, ratan, varun, manan, sumit, roopa, kabir, aayan, ashutosh, advait, anand, tanya, tarun, sunny, mani, gokul, vijay, shruti, suhani, mohit, kavitha, rehan, soham, rupali\n- **bulbul:v4-flash:** 200+ persona voices named `<name>_<language>_<style>` (e.g. `shubh_hi_devotional`, `simran_en_customer`); see the Voices guide for the full catalog\n\n**Note:** Speaker selection must match the chosen model version.\n\n**Important:** Speaker names are case-sensitive and must be lowercase (e.g., `ritu` not `Ritu`).\n"
+          },
+          "pitch": {
+            "type": "number",
+            "format": "double",
+            "minimum": -0.5,
+            "maximum": 0.5,
+            "default": 0,
+            "description": "Controls the pitch of the audio. Lower values result in a deeper voice, \nwhile higher values make it sharper. The suitable range is between -0.5 \nand 0.5. Default is 0.0.\n\n**Note:** Supported on bulbul:v3 and bulbul:v4-flash.\n"
+          },
+          "pace": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0.5,
+            "maximum": 2,
+            "default": 1,
+            "description": "Speed relative to the voice's natural speed. `1.0` is the voice's\ndefault, lower is slower and higher is faster. The final speed is\nalso limited to 0.5 to 2.0.\n\n**Model-specific ranges:**\n- **bulbul:v3:** 0.5 to 2.0\n- **bulbul:v4-flash:** 0.5 to 2.0\n"
+          },
+          "loudness": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0.1,
+            "maximum": 2.5,
+            "default": 1,
+            "description": "Controls the loudness of the audio. Lower values result in quieter audio, \nwhile higher values make it louder. The suitable range is between 0.1 \nand 2.5. Default is 1.0.\n\n**Note:** Supported on bulbul:v3 and bulbul:v4-flash.\n"
+          },
+          "temperature": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0.01,
+            "maximum": 1,
+            "default": 0.6,
+            "description": "Controls the randomness of the output. Lower values make the output more \nfocused and deterministic, while higher values make it more random. \nThe suitable range is between 0.01 and 1.0. Default is 0.6.\n\n**Note:** Only supported for bulbul:v3 and bulbul:v4-flash.\n"
+          },
+          "speech_sample_rate": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeechSampleRate",
+            "default": 22050,
+            "description": "Specifies the sample rate of the output audio. Supported values are \n8000, 16000, 22050, 24000 Hz.\n\n**Default when omitted:** 22050 Hz for all models (`bulbul:v3` and `bulbul:v4-flash`). Higher rates such as 32000 or 48000 return an error with code 400.\n"
+          },
+          "enable_preprocessing": {
+            "type": "boolean",
+            "default": false,
+            "description": "Controls whether normalization of English words and numeric entities \n(e.g., numbers, dates) is performed.\n\nAccepted on bulbul:v3 and bulbul:v4-flash. Default is false.\n"
+          },
+          "output_audio_codec": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataOutputAudioCodec",
+            "default": "mp3",
+            "description": "The audio format of each `audio` message. Default is `mp3`. All eight formats work. `opus` needs `speech_sample_rate` 8000, 16000 or 24000, and returns an error at 22050.\n"
+          },
+          "output_audio_bitrate": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataOutputAudioBitrate",
+            "default": "128k",
+            "description": "The bitrate of the streamed audio. One of 32k, 64k, 96k, 128k or 192k. Default is 128k. Other values return an error."
+          },
+          "dict_id": {
+            "type": "string",
+            "description": "The ID of a pronunciation dictionary to apply during synthesis. \nWhen provided, matching words in the input text will be replaced \nwith their custom pronunciations before generating speech.\n\nCreate and manage dictionaries via the `/text-to-speech/pronunciation-dictionary` endpoints.\n\n**Note:** Only supported by **bulbul:v3** and **bulbul:v4-flash**.\n"
+          },
+          "min_buffer_size": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 200,
+            "default": 50,
+            "description": "Minimum number of buffered characters that triggers synthesis. Text shorter than this stays in the buffer until you send more text or a `flush`."
+          },
+          "max_chunk_length": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 500,
+            "default": 150,
+            "description": "Maximum length, in characters, of each chunk when long text is split into sentences."
+          }
+        },
+        "required": [
+          "language_code",
+          "speaker"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionData"
+      },
+      "textToSpeechStreaming_ConfigureConnection": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesConfigureConnectionData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "description": "Configuration message required as the first message after establishing the WebSocket connection. \nThis initializes TTS parameters and can be updated at any time during the WebSocket lifecycle \nby sending a new config message. When a config update is sent, any text currently in the buffer \nwill be automatically flushed and processed before applying the new configuration.\n\n**Model-Specific Notes:**\n- **bulbul:v3:** Pitch -0.5 to 0.5, loudness 0.1 to 2.5, pace 0.5-2.0, temperature 0.01–1.0. Default sample rate: 22050 Hz when omitted.\n- **bulbul:v4-flash:** Same request/response contract as bulbul:v3, with 200+ persona voices. Default sample rate: 22050 Hz when omitted.\n",
+        "title": "textToSpeechStreaming_ConfigureConnection"
+      },
+      "ChannelsTextToSpeechStreamingMessagesSendTextType": {
+        "type": "string",
+        "enum": [
+          "text"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesSendTextType"
+      },
+      "ChannelsTextToSpeechStreamingMessagesSendTextData": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2500,
+            "description": "Text to synthesize, up to 2,500 characters per message. Text is buffered until it reaches `min_buffer_size` characters or you send a `flush`. Longer text returns an error.\n"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ChannelsTextToSpeechStreamingMessagesSendTextData"
+      },
+      "textToSpeechStreaming_SendText": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesSendTextType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesSendTextData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "textToSpeechStreaming_SendText"
+      },
+      "ChannelsTextToSpeechStreamingMessagesFlushSignalType": {
+        "type": "string",
+        "enum": [
+          "flush"
+        ],
+        "default": "flush",
+        "title": "ChannelsTextToSpeechStreamingMessagesFlushSignalType"
+      },
+      "textToSpeechStreaming_FlushSignal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesFlushSignalType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Forces the text buffer to process immediately, regardless of the min_buffer_size threshold. \nUse this when you need to process remaining text that hasn't reached the minimum buffer size.\nFlushing an empty buffer produces no audio, only the completion event if it is enabled.\n",
+        "title": "textToSpeechStreaming_FlushSignal"
+      },
+      "ChannelsTextToSpeechStreamingMessagesPingSignalType": {
+        "type": "string",
+        "enum": [
+          "ping"
+        ],
+        "default": "ping",
+        "title": "ChannelsTextToSpeechStreamingMessagesPingSignalType"
+      },
+      "textToSpeechStreaming_PingSignal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsTextToSpeechStreamingMessagesPingSignalType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Send ping signal to keep the WebSocket connection alive. The connection automatically \ncloses after 60 seconds without any message. The server does not send a reply to a ping.\n",
+        "title": "textToSpeechStreaming_PingSignal"
+      },
+      "dictateStreaming_language_code": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "hi-IN",
+          "bn-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "or-IN",
+          "pa-IN",
+          "ta-IN",
+          "te-IN",
+          "en-IN",
+          "gu-IN",
+          "as-IN",
+          "ur-IN",
+          "ne-IN",
+          "kok-IN",
+          "ks-IN",
+          "sd-IN",
+          "sa-IN",
+          "sat-IN",
+          "mni-IN",
+          "brx-IN",
+          "mai-IN",
+          "doi-IN"
+        ],
+        "default": "auto",
+        "description": "Language of the audio. `auto` (default) detects Hindi, Bengali,\nKannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu, English\nand Gujarati. For the other languages, send the code. Codes are\ncase-sensitive; Odia is `or-IN`.\n\n- `auto`: Detect the language\n- `hi-IN`: Hindi\n- `bn-IN`: Bengali\n- `kn-IN`: Kannada\n- `ml-IN`: Malayalam\n- `mr-IN`: Marathi\n- `or-IN`: Odia\n- `pa-IN`: Punjabi\n- `ta-IN`: Tamil\n- `te-IN`: Telugu\n- `en-IN`: English\n- `gu-IN`: Gujarati\n- `as-IN`: Assamese\n- `ur-IN`: Urdu\n- `ne-IN`: Nepali\n- `kok-IN`: Konkani\n- `ks-IN`: Kashmiri\n- `sd-IN`: Sindhi\n- `sa-IN`: Sanskrit\n- `sat-IN`: Santali\n- `mni-IN`: Manipuri\n- `brx-IN`: Bodo\n- `mai-IN`: Maithili\n- `doi-IN`: Dogri\n",
+        "title": "dictateStreaming_language_code"
+      },
+      "dictateStreaming_mode": {
+        "type": "string",
+        "enum": [
+          "transcribe",
+          "verbatim",
+          "translit",
+          "codemix"
+        ],
+        "default": "transcribe",
+        "description": "Script of the finished text and how literal it is.\n\n- **transcribe** (default): Keeps the script that speech recognition wrote.\n- **verbatim**: Keeps every sound, filler and repeat, and keeps numbers as words. Use it for exact records.\n- **translit**: Writes everything in Latin letters. Use it for apps that show Latin letters only.\n- **codemix**: Writes the language in its own script, and English words and names in Latin letters, the way people type Hinglish or Tanglish.\n",
+        "title": "dictateStreaming_mode"
+      },
+      "dictateStreaming_endpointing": {
+        "type": "string",
+        "enum": [
+          "vad",
+          "manual"
+        ],
+        "default": "vad",
+        "description": "How turns end. Fixed for the session.\n\n- **vad** (default): Dictate finds the end of each turn.\n- **manual**: You send `speech_start` and `speech_end`.\n",
+        "title": "dictateStreaming_endpointing"
+      },
+      "dictateStreaming_stream_type": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "simulated"
+        ],
+        "default": "balanced",
+        "description": "Latency of the live preview.\n\n- **fast**: Partials at low latency. Each audio message can hold at most 0.5 s.\n- **balanced** (default): Partials with better accuracy.\n- **simulated**: No partials.\n",
+        "title": "dictateStreaming_stream_type"
+      },
+      "dictateStreaming_encoding": {
+        "type": "string",
+        "enum": [
+          "linear16",
+          "linear32",
+          "mulaw",
+          "alaw"
+        ],
+        "default": "linear16",
+        "description": "Encoding of the raw audio you send. **Mono only**, with no file\nheader. `linear16` is signed 16-bit little-endian.\n",
+        "title": "dictateStreaming_encoding"
+      },
+      "dictateStreaming_sample_rate": {
+        "type": "string",
+        "enum": [
+          "16000",
+          "8000"
+        ],
+        "description": "Sample rate of the audio in Hz. Must match the audio. Dictate does not check it and measures the audio at the rate you declare, so 16 kHz audio sent as 8000 raises no error, the text is wrong, and the billed seconds double. Other values are refused when you connect (400).",
+        "title": "dictateStreaming_sample_rate"
+      },
+      "dictateStreaming_return_timestamps": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "default": "false",
+        "description": "When `true`, adds `start_s` and `end_s` to `transcript.final`.",
+        "title": "dictateStreaming_return_timestamps"
+      },
+      "ChannelsDictateStreamingMessagesDictateSessionBeginEvent": {
+        "type": "string",
+        "enum": [
+          "session.begin"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateSessionBeginEvent"
+      },
+      "dictateStreaming_dictateSessionBegin": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateSessionBeginEvent"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "ID for this session. Send it to support when you report a problem."
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any type"
+            },
+            "description": "The settings in effect for the session, including `model`"
+          }
+        },
+        "required": [
+          "event",
+          "request_id"
+        ],
+        "description": "First message after the connection opens.",
+        "title": "dictateStreaming_dictateSessionBegin"
+      },
+      "ChannelsDictateStreamingMessagesDictateConfigUpdatedEvent": {
+        "type": "string",
+        "enum": [
+          "config.updated"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateConfigUpdatedEvent"
+      },
+      "dictateStreaming_dictateConfigUpdated": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateConfigUpdatedEvent"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that were changed"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any type"
+            },
+            "description": "The settings now in effect, including `model`"
+          }
+        },
+        "required": [
+          "event",
+          "applied"
+        ],
+        "description": "Sent after a `config.update` takes effect.",
+        "title": "dictateStreaming_dictateConfigUpdated"
+      },
+      "ChannelsDictateStreamingMessagesDictateVadSpeechStartEvent": {
+        "type": "string",
+        "enum": [
+          "vad.speech_start"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateVadSpeechStartEvent"
+      },
+      "dictateStreaming_dictateVadSpeechStart": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateVadSpeechStartEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based turn counter"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "float"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx"
+        ],
+        "description": "Speech started (endpointing=vad only).",
+        "title": "dictateStreaming_dictateVadSpeechStart"
+      },
+      "ChannelsDictateStreamingMessagesDictateVadSpeechEndEvent": {
+        "type": "string",
+        "enum": [
+          "vad.speech_end"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateVadSpeechEndEvent"
+      },
+      "dictateStreaming_dictateVadSpeechEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateVadSpeechEndEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based turn counter"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "float"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx"
+        ],
+        "description": "Speech ended (endpointing=vad only).",
+        "title": "dictateStreaming_dictateVadSpeechEnd"
+      },
+      "ChannelsDictateStreamingMessagesDictateTranscriptPartialEvent": {
+        "type": "string",
+        "enum": [
+          "transcript.partial"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateTranscriptPartialEvent"
+      },
+      "dictateStreaming_dictateTranscriptPartial": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateTranscriptPartialEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based turn counter"
+          },
+          "text": {
+            "type": "string",
+            "description": "Raw text so far"
+          },
+          "language_code": {
+            "type": "string",
+            "description": "The detected language. Sent with `endpointing=vad` and `language_code=auto`."
+          },
+          "confidence": {
+            "type": "string",
+            "title": "float",
+            "description": "Detection confidence, when known. Sent with `endpointing=vad` and `language_code=auto`."
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx",
+          "text"
+        ],
+        "description": "Live preview of the raw text of the current turn. Dictate can drop\npartials when your client reads too slowly.\n",
+        "title": "dictateStreaming_dictateTranscriptPartial"
+      },
+      "ChannelsDictateStreamingMessagesDictateTranscriptFinalEvent": {
+        "type": "string",
+        "enum": [
+          "transcript.final"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateTranscriptFinalEvent"
+      },
+      "dictateStreaming_dictateTranscriptFinal": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateTranscriptFinalEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based turn counter"
+          },
+          "text": {
+            "type": "string",
+            "description": "Raw transcript of the turn"
+          },
+          "language_code": {
+            "type": "string",
+            "description": "The language of the turn"
+          },
+          "language_confidence": {
+            "type": "string",
+            "title": "float",
+            "description": "Detection confidence, from 0 to 1. Sent with `endpointing=vad` and `language_code=auto`."
+          },
+          "start_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Start of the turn, in seconds from the start of the stream. Present with `return_timestamps=true`."
+          },
+          "end_s": {
+            "type": "string",
+            "title": "float",
+            "description": "End of the turn, in seconds from the start of the stream. Present with `return_timestamps=true`."
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx",
+          "text"
+        ],
+        "description": "The raw text of a turn. Dictate does not change this text.",
+        "title": "dictateStreaming_dictateTranscriptFinal"
+      },
+      "ChannelsDictateStreamingMessagesDictateDictationFinalEvent": {
+        "type": "string",
+        "enum": [
+          "dictation.final"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateDictationFinalEvent"
+      },
+      "DictateStreamingCorrectionSource": {
+        "type": "string",
+        "enum": [
+          "vocabulary",
+          "reference"
+        ],
+        "title": "DictateStreamingCorrectionSource"
+      },
+      "DictateStreamingCorrection": {
+        "type": "object",
+        "properties": {
+          "heard": {
+            "type": "string",
+            "description": "What speech recognition wrote"
+          },
+          "wrote": {
+            "type": "string",
+            "description": "What the finished text has"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DictateStreamingCorrectionSource"
+          }
+        },
+        "required": [
+          "heard",
+          "wrote",
+          "source"
+        ],
+        "description": "A change that Dictate made from your vocabulary or reference.",
+        "title": "DictateStreamingCorrection"
+      },
+      "ChannelsDictateStreamingMessagesDictateDictationFinalDegraded": {
+        "type": "string",
+        "enum": [
+          "llm_timeout",
+          "llm_error",
+          "llm_guard_failed",
+          "llm_context_limit",
+          "asr_error",
+          "asr_timeout"
+        ],
+        "description": "Null when the finishing step succeeded. Otherwise why it did not:\n\n- `llm_timeout`: The finishing step took longer than 45 s.\n- `llm_error`: The finishing model failed or is not available.\n- `llm_guard_failed`: The model's answer failed the output check: empty, over 64 KB, a label the speaker did not say, or much longer than what was said.\n- `llm_context_limit`: The inputs are too large for the model. Send less `rules`, `vocabulary` or `context`.\n- `asr_error`: Speech recognition failed for this turn. `text` is empty.\n- `asr_timeout`: Speech recognition did not finish for this turn. `text` is empty.\n",
+        "title": "ChannelsDictateStreamingMessagesDictateDictationFinalDegraded"
+      },
+      "DictateStreamingUsage": {
+        "type": "object",
+        "properties": {
+          "audio_duration_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Audio length in seconds. With `endpointing=manual`, from\n`speech_start` to `speech_end` of the turn. With `endpointing=vad`,\nfrom the end of the last turn to the end of this turn, so silence\nbetween turns is included. A degraded turn shows 0 and is not\nbilled. Audio that Dictate lost is not included. In `session.end`,\nthe billed total for the session, which also covers audio after the\nlast turn with `endpointing=vad`.\n"
+          },
+          "words": {
+            "type": "integer",
+            "description": "Words in the raw transcript"
+          },
+          "llm_input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tokens sent to the finishing model. Null if the model did not report them."
+          },
+          "llm_output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tokens from the finishing model. Null if the model did not report them."
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "description": "Usage for a turn, or the billed total for the session in `session.end`.\nDo not add the session total to the usage of each turn. With\n`output_rules`, the output's tokens are included in the `session.end`\ntoken counts.\n",
+        "title": "DictateStreamingUsage"
+      },
+      "dictateStreaming_dictateDictationFinal": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateDictationFinalEvent"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "Zero-based turn counter. Match it to `transcript.final`."
+          },
+          "model": {
+            "type": "string",
+            "description": "The snapshot that made this result, for example `dictate-v1-2026-11-04`"
+          },
+          "text": {
+            "type": "string",
+            "description": "The finished text. If `degraded` is set, the raw transcript, or empty for `asr_error` and `asr_timeout`."
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DictateStreamingCorrection"
+            },
+            "description": "The vocabulary and reference changes that were applied"
+          },
+          "degraded": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateDictationFinalDegraded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the finishing step succeeded. Otherwise why it did not:\n\n- `llm_timeout`: The finishing step took longer than 45 s.\n- `llm_error`: The finishing model failed or is not available.\n- `llm_guard_failed`: The model's answer failed the output check: empty, over 64 KB, a label the speaker did not say, or much longer than what was said.\n- `llm_context_limit`: The inputs are too large for the model. Send less `rules`, `vocabulary` or `context`.\n- `asr_error`: Speech recognition failed for this turn. `text` is empty.\n- `asr_timeout`: Speech recognition did not finish for this turn. `text` is empty.\n"
+          },
+          "language_code": {
+            "type": "string",
+            "description": "The language of the turn"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/DictateStreamingUsage"
+          }
+        },
+        "required": [
+          "event",
+          "utterance_idx",
+          "model",
+          "text",
+          "corrections"
+        ],
+        "description": "The finished text of a turn. Every turn gets exactly one, also when it\nfails: a failed turn has empty `text`, a `degraded` value and an `error`\nmessage. A short noise can open a turn with empty `text` and `degraded`\nnull.\n",
+        "title": "dictateStreaming_dictateDictationFinal"
+      },
+      "ChannelsDictateStreamingMessagesDictateOutputFinalEvent": {
+        "type": "string",
+        "enum": [
+          "output.final"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateOutputFinalEvent"
+      },
+      "ChannelsDictateStreamingMessagesDictateOutputFinalDegraded": {
+        "type": "string",
+        "enum": [
+          "llm_timeout",
+          "llm_error",
+          "llm_context_limit",
+          "llm_length",
+          "asr_incomplete"
+        ],
+        "description": "Null for a complete output. Otherwise why it is not complete:\n\n- `llm_timeout`: The output call took longer than 90 s.\n- `llm_error`: The model failed or is not available.\n- `llm_context_limit`: The inputs are too large for the model.\n- `llm_length`: The output reached the limit of 6,000 tokens. `text` has the part the model wrote.\n- `asr_incomplete`: Some turns had no raw transcript, or the session transcript reached 1 MB. The output used the rest.\n",
+        "title": "ChannelsDictateStreamingMessagesDictateOutputFinalDegraded"
+      },
+      "ChannelsDictateStreamingMessagesDictateOutputFinalUsage": {
+        "type": "object",
+        "properties": {
+          "llm_input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tokens sent to the model for this output. Null if the model did not report them."
+          },
+          "llm_output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tokens the model wrote for this output. Null if the model did not report them."
+          }
+        },
+        "title": "ChannelsDictateStreamingMessagesDictateOutputFinalUsage"
+      },
+      "dictateStreaming_dictateOutputFinal": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateOutputFinalEvent"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The output as written. JSON comes back as a string: parse it\nyourself. In a JSON output, a string value that is only the word\n\"null\" (any case, spaces around it) comes back as JSON `null`.\nNull when the call gave no usable text (see `degraded`).\n"
+          },
+          "degraded": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateOutputFinalDegraded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a complete output. Otherwise why it is not complete:\n\n- `llm_timeout`: The output call took longer than 90 s.\n- `llm_error`: The model failed or is not available.\n- `llm_context_limit`: The inputs are too large for the model.\n- `llm_length`: The output reached the limit of 6,000 tokens. `text` has the part the model wrote.\n- `asr_incomplete`: Some turns had no raw transcript, or the session transcript reached 1 MB. The output used the rest.\n"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateOutputFinalUsage"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "The output made from the whole session with `output_rules`. Sent once,\nafter the last `dictation.final` and before `session.end`, only when\n`output_rules` is set when you send `end`.\n",
+        "title": "dictateStreaming_dictateOutputFinal"
+      },
+      "ChannelsDictateStreamingMessagesDictatePongEvent": {
+        "type": "string",
+        "enum": [
+          "pong"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictatePongEvent"
+      },
+      "dictateStreaming_dictatePong": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictatePongEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Answer to `ping`.",
+        "title": "dictateStreaming_dictatePong"
+      },
+      "ChannelsDictateStreamingMessagesDictateSessionEndEvent": {
+        "type": "string",
+        "enum": [
+          "session.end"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateSessionEndEvent"
+      },
+      "dictateStreaming_dictateSessionEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateSessionEndEvent"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "ID for this session"
+          },
+          "total_duration_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Length of the session, in seconds"
+          },
+          "total_utterances": {
+            "type": "integer",
+            "description": "Number of turns in the session"
+          },
+          "audio_received_s": {
+            "type": "string",
+            "title": "float",
+            "description": "Seconds of audio that Dictate received"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/DictateStreamingUsage"
+          }
+        },
+        "required": [
+          "event",
+          "request_id"
+        ],
+        "description": "Last message after `end`.",
+        "title": "dictateStreaming_dictateSessionEnd"
+      },
+      "ChannelsDictateStreamingMessagesDictateErrorEvent": {
+        "type": "string",
+        "enum": [
+          "error"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateErrorEvent"
+      },
+      "dictateStreaming_dictateError": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateErrorEvent"
+          },
+          "code": {
+            "type": "string",
+            "description": "Machine-readable error code"
+          },
+          "message": {
+            "type": "string",
+            "description": "Description for people. Use `code` in your program."
+          },
+          "is_fatal": {
+            "type": "boolean",
+            "description": "Whether Dictate closes the socket after this error"
+          },
+          "stage": {
+            "type": "string",
+            "description": "The part of the pipeline where the error happened"
+          },
+          "utterance_idx": {
+            "type": "integer",
+            "description": "The turn that failed, for a turn error"
+          },
+          "start_s": {
+            "type": "string",
+            "title": "float",
+            "description": "For `audio_lost`, start of the lost audio, in seconds from the start of the session's audio"
+          },
+          "end_s": {
+            "type": "string",
+            "title": "float",
+            "description": "For `audio_lost`, end of the lost audio, in seconds from the start of the session's audio"
+          }
+        },
+        "required": [
+          "event",
+          "code",
+          "message",
+          "is_fatal"
+        ],
+        "description": "An error. If `is_fatal` is `true`, Dictate then closes the socket. It can send `session.end` first. After `inactivity_timeout`, for example, Dictate sends `session.end` and then closes with 1008.\n\n**Errors that keep the socket open** (`is_fatal` is `false`)\n\n| `code` | Cause |\n|---|---|\n| `invalid_json` | The message is not JSON. |\n| `invalid_event` | Unknown `event`. |\n| `invalid_audio` | Bad base64, or not a whole number of samples. |\n| `chunk_too_large` | More than 1 s of audio in one message. |\n| `invalid_control` | `speech_start`, `speech_end` or `flush` with `endpointing=vad`. |\n| `invalid_config` | A `config.update` was refused and nothing changed. This includes a change of `endpointing` or `model`, and `style.prefix` or `style.suffix`. |\n| `audio_lost` | Audio did not reach speech recognition. `start_s` and `end_s` give the lost part, which is not in the text and not billed. |\n| `asr_error`, `asr_timeout` | Recognition failed for one turn. Later turns continue. |\n\n**Errors that close the socket** (`is_fatal` is `true`)\n\n| `code` | Close code | Cause |\n|---|---|---|\n| `asr_error` | `1011` | Recognition stopped and could not reconnect. |\n| `config_unconfirmed` | `1011` | A settings change was not confirmed in 5 s. |\n| `model_overloaded` | `1013` | Recognition is overloaded. |\n| `inactivity_timeout` | `1008` | No message from you for 60 s. |\n| `session_time_limit_exceeded` | `1008` | The session reached 3 hours. |\n",
+        "title": "dictateStreaming_dictateError"
+      },
+      "ChannelsDictateStreamingMessagesDictateAudioInputEvent": {
+        "type": "string",
+        "enum": [
+          "audio_input"
+        ],
+        "default": "audio_input",
+        "title": "ChannelsDictateStreamingMessagesDictateAudioInputEvent"
+      },
+      "dictateStreaming_dictateAudioInput": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateAudioInputEvent"
+          },
+          "audio": {
+            "type": "string",
+            "format": "base64",
+            "description": "Raw audio samples (no file header), base64-encoded"
+          }
+        },
+        "required": [
+          "event",
+          "audio"
+        ],
+        "description": "Audio as a base64-encoded string.",
+        "title": "dictateStreaming_dictateAudioInput"
+      },
+      "ChannelsDictateStreamingMessagesDictateSpeechStartEvent": {
+        "type": "string",
+        "enum": [
+          "speech_start"
+        ],
+        "default": "speech_start",
+        "title": "ChannelsDictateStreamingMessagesDictateSpeechStartEvent"
+      },
+      "dictateStreaming_dictateSpeechStart": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateSpeechStartEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Starts a turn (endpointing=manual only).",
+        "title": "dictateStreaming_dictateSpeechStart"
+      },
+      "ChannelsDictateStreamingMessagesDictateSpeechEndEvent": {
+        "type": "string",
+        "enum": [
+          "speech_end"
+        ],
+        "default": "speech_end",
+        "title": "ChannelsDictateStreamingMessagesDictateSpeechEndEvent"
+      },
+      "dictateStreaming_dictateSpeechEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateSpeechEndEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Ends the turn (endpointing=manual only).",
+        "title": "dictateStreaming_dictateSpeechEnd"
+      },
+      "ChannelsDictateStreamingMessagesDictateFlushEvent": {
+        "type": "string",
+        "enum": [
+          "flush"
+        ],
+        "default": "flush",
+        "title": "ChannelsDictateStreamingMessagesDictateFlushEvent"
+      },
+      "dictateStreaming_dictateFlush": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateFlushEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Ends the turn. Same as `speech_end`.",
+        "title": "dictateStreaming_dictateFlush"
+      },
+      "ChannelsDictateStreamingMessagesDictateConfigUpdateEvent": {
+        "type": "string",
+        "enum": [
+          "config.update"
+        ],
+        "default": "config.update",
+        "title": "ChannelsDictateStreamingMessagesDictateConfigUpdateEvent"
+      },
+      "DictateStreamingStylePreset": {
+        "type": "string",
+        "enum": [
+          "none",
+          "light",
+          "clean"
+        ],
+        "description": "How much the finishing step changes the text.\n\n- `none`: No finishing step. `text` is the raw transcript; `rules` and `vocabulary` are not applied. Speech recognition already writes punctuation and capital letters, and outside `verbatim` it writes digits, so this text has them too.\n- `light`: Keeps every word, fillers and repeats too. Adds punctuation and casing, writes numbers as digits, and spells your vocabulary. In Indian languages, `light` does not always write digits.\n- `clean`: Does what `light` does, and also removes fillers, repeats, false starts and the first version of a self-correction.\n\nIf you leave it out, `verbatim` mode uses `light` and the other modes use `clean`.\n",
+        "title": "DictateStreamingStylePreset"
+      },
+      "DictateStreamingStyle": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "$ref": "#/components/schemas/DictateStreamingStylePreset",
+            "description": "How much the finishing step changes the text.\n\n- `none`: No finishing step. `text` is the raw transcript; `rules` and `vocabulary` are not applied. Speech recognition already writes punctuation and capital letters, and outside `verbatim` it writes digits, so this text has them too.\n- `light`: Keeps every word, fillers and repeats too. Adds punctuation and casing, writes numbers as digits, and spells your vocabulary. In Indian languages, `light` does not always write digits.\n- `clean`: Does what `light` does, and also removes fillers, repeats, false starts and the first version of a self-correction.\n\nIf you leave it out, `verbatim` mode uses `light` and the other modes use `clean`.\n"
+          },
+          "rules": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Your formatting rules in plain language, up to 2,000 characters.\nRules can change the layout, casing, number format and script, or\ntranslate the text. Do not ask for new content, a whole-session\nstructure or shorter text; use `output_rules` for those. Send `\"\"`\nto clear the rules. `style.preset` does not accept `\"\"`.\n"
+          }
+        },
+        "description": "How the finished text is written. Only the members you send change;\nsend `\"\"` to clear `rules`. `prefix` and `suffix` are not accepted: an\nupdate that sends them is refused with `invalid_config`. Line breaks and\nlists come only where the speaker says them or where a rule asks for\nthem, and are made inside each turn.\n",
+        "title": "DictateStreamingStyle"
+      },
+      "DictateStreamingVocabularyEntry": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The exact spelling to write, in the script that the finished text uses."
+          },
+          "sounds_like": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Up to 5 ways speech recognition writes the term wrong. Add only misspellings that you have seen in the raw transcript. Each form belongs to one word only, and letter case is ignored: a form that is also listed for an entry with a different word gives an invalid_config error that names both entries. Entries with the same word are not refused."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "What the term is. Optional. A term is applied without it."
+          }
+        },
+        "required": [
+          "word"
+        ],
+        "description": "A name or term the speaker can say.",
+        "title": "DictateStreamingVocabularyEntry"
+      },
+      "DictateStreamingContext": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A description of the situation. Background for the model. It can sometimes change how a name is spelled, but not reliably, and the change is not listed in `corrections`. For names that must be right, use `vocabulary` or `reference`."
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 50000,
+            "description": "A document with names and terms that can occur, up to 50,000 characters. Dictate takes terms from it and uses them like vocabulary. This is text, not a URL."
+          }
+        },
+        "description": "Background that helps Dictate resolve unclear words. Only the members you send change; send `\"\"` to clear one.",
+        "title": "DictateStreamingContext"
+      },
+      "ChannelsDictateStreamingMessagesDictateConfigUpdateMode": {
+        "type": "string",
+        "enum": [
+          "transcribe",
+          "verbatim",
+          "translit",
+          "codemix"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateConfigUpdateMode"
+      },
+      "ChannelsDictateStreamingMessagesDictateConfigUpdateStreamType": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced"
+        ],
+        "title": "ChannelsDictateStreamingMessagesDictateConfigUpdateStreamType"
+      },
+      "dictateStreaming_dictateConfigUpdate": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateConfigUpdateEvent"
+          },
+          "style": {
+            "$ref": "#/components/schemas/DictateStreamingStyle"
+          },
+          "vocabulary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DictateStreamingVocabularyEntry"
+            },
+            "description": "Up to 1,000 names and terms. Replaces the whole list."
+          },
+          "context": {
+            "$ref": "#/components/schemas/DictateStreamingContext"
+          },
+          "output_rules": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Asks for one output made from the whole session, for example a\nsummary or a JSON record, up to 4,000 characters. An empty string,\nor a string of only spaces, turns the output off. The output is made\nby one model call that reads these rules and the whole finished text\n(the raw transcript for a turn that is `degraded`).\n"
+          },
+          "language_code": {
+            "type": "string",
+            "description": "Language of the audio, as in the `language_code` URL setting."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateConfigUpdateMode"
+          },
+          "stream_type": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateConfigUpdateStreamType"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Changes session settings. Dictate checks the whole update: if one part\nis wrong, nothing changes and you get an `invalid_config` error. Wait\nfor `config.updated` before you send the next `config.update`. An update that\nchanges nothing returns `invalid_config`, and so does a `style` or `context`\nthat is not a JSON object.\n\n- `context` and `style` change only the members you send. Send `\"\"` to clear a member.\n- `vocabulary` replaces the whole list. Send `[]` to clear it.\n- `context`, `vocabulary` and `style` apply from the turn that ends next.\n- `output_rules` replaces the current value. The value set when you send `end` applies.\n- `language_code`, `mode` and `stream_type` change only between turns.\n- `endpointing` and `model` cannot change. An update that sends them is refused.\n- `stream_type` cannot change to or from `simulated`.\n",
+        "title": "dictateStreaming_dictateConfigUpdate"
+      },
+      "ChannelsDictateStreamingMessagesDictateEndEvent": {
+        "type": "string",
+        "enum": [
+          "end"
+        ],
+        "default": "end",
+        "title": "ChannelsDictateStreamingMessagesDictateEndEvent"
+      },
+      "dictateStreaming_dictateEnd": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictateEndEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Finishes the open turn, sends the last results and `session.end`, then closes. After `end`, only read the remaining messages until `session.end`.",
+        "title": "dictateStreaming_dictateEnd"
+      },
+      "ChannelsDictateStreamingMessagesDictatePingEvent": {
+        "type": "string",
+        "enum": [
+          "ping"
+        ],
+        "default": "ping",
+        "title": "ChannelsDictateStreamingMessagesDictatePingEvent"
+      },
+      "dictateStreaming_dictatePing": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/ChannelsDictateStreamingMessagesDictatePingEvent"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "description": "Keepalive ping. Dictate answers `pong`.",
+        "title": "dictateStreaming_dictatePing"
+      },
+      "voiceCloningStreaming_send_completion_event": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "default": "true",
+        "description": "Enable completion event notifications when synthesis finishes. When set to true, an event message will be sent when the final audio chunk has been generated.",
+        "title": "voiceCloningStreaming_send_completion_event"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningAudioOutputType": {
+        "type": "string",
+        "enum": [
+          "audio"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningAudioOutputType"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningAudioOutputData": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "description": "MIME type of the audio content, such as `audio/mpeg` for MP3 (the default) or `audio/wav`."
+          },
+          "audio": {
+            "type": "string",
+            "format": "base64",
+            "description": "Base64-encoded audio data ready for playback or download"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Unique identifier for the request"
+          }
+        },
+        "required": [
+          "content_type",
+          "audio"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningAudioOutputData"
+      },
+      "voiceCloningStreaming_VoiceCloningAudioOutput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningAudioOutputType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningAudioOutputData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "voiceCloningStreaming_VoiceCloningAudioOutput"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseType": {
+        "type": "string",
+        "enum": [
+          "event"
+        ],
+        "description": "Message type identifier for events",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseType"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseDataEventType": {
+        "type": "string",
+        "enum": [
+          "final"
+        ],
+        "description": "Type of event that occurred",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseDataEventType"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseData": {
+        "type": "object",
+        "properties": {
+          "event_type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseDataEventType",
+            "description": "Type of event that occurred"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable description of the event"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 timestamp when the event occurred"
+          }
+        },
+        "required": [
+          "event_type"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseData"
+      },
+      "voiceCloningStreaming_VoiceCloningEventResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseType",
+            "description": "Message type identifier for events"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningEventResponseData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "description": "Event notification message sent when specific events occur during TTS processing",
+        "title": "voiceCloningStreaming_VoiceCloningEventResponse"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningErrorResponseType": {
+        "type": "string",
+        "enum": [
+          "error"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningErrorResponseType"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningErrorResponseData": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer",
+            "description": "Error code for programmatic handling. Invalid messages and settings usually return 422. Settings rejected by the model, such as a sample rate above 24000, return 400. An idle connection returns 408 before it closes, and unexpected failures return 500.\n"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "description": "Any type"
+            },
+            "description": "Additional error details and context information"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Unique identifier for the request"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningErrorResponseData"
+      },
+      "voiceCloningStreaming_VoiceCloningErrorResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningErrorResponseType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningErrorResponseData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "voiceCloningStreaming_VoiceCloningErrorResponse"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionType": {
+        "type": "string",
+        "enum": [
+          "config"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionType"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataTargetLanguageCode": {
+        "type": "string",
+        "enum": [
+          "as-IN",
+          "bn-IN",
+          "en-IN",
+          "gu-IN",
+          "hi-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "od-IN",
+          "pa-IN",
+          "ta-IN",
+          "te-IN"
+        ],
+        "description": "BCP-47 language code for the synthesized output. The cloned voice can speak any\nsupported language, regardless of the reference clip's language. Omit it to\ndetect the language from the first buffered text. Detection is locked for the\nrest of the session; send a new config with an explicit code to change language.\nDetection can be wrong on short or code-mixed text. Romanized Indic and Urdu\nreturn 400. Short Assamese without ৰ or ৱ is often detected as Bengali — pass\n`as-IN`.\n",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataTargetLanguageCode"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataSpeechSampleRate": {
+        "type": "string",
+        "enum": [
+          "8000",
+          "16000",
+          "22050",
+          "24000",
+          "32000",
+          "44100",
+          "48000"
+        ],
+        "description": "Output sample rate in Hz. When omitted, audio is returned at\n**22050 Hz**. An explicit value is resampled to that rate.\nFor headerless codecs (`linear16`, `mulaw`, `alaw`), decode at\nthis rate (or set the field explicitly).\n",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataSpeechSampleRate"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataOutputAudioCodec": {
+        "type": "string",
+        "enum": [
+          "mp3",
+          "wav",
+          "linear16",
+          "mulaw",
+          "alaw"
+        ],
+        "default": "wav",
+        "description": "Audio codec for streamed frames. Default is `wav`\n(RIFF header + PCM). Allowed: `mp3`, `wav`, `linear16`, `mulaw`, `alaw`.\nUse `linear16` for lower-latency backend-to-backend streaming.\n",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataOutputAudioCodec"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataOutputAudioBitrate": {
+        "type": "string",
+        "enum": [
+          "32k",
+          "64k",
+          "96k",
+          "128k",
+          "192k"
+        ],
+        "default": "128k",
+        "description": "Bitrate for lossy codecs. Default is `128k`.",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataOutputAudioBitrate"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionData": {
+        "type": "object",
+        "properties": {
+          "target_language_code": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataTargetLanguageCode",
+            "description": "BCP-47 language code for the synthesized output. The cloned voice can speak any\nsupported language, regardless of the reference clip's language. Omit it to\ndetect the language from the first buffered text. Detection is locked for the\nrest of the session; send a new config with an explicit code to change language.\nDetection can be wrong on short or code-mixed text. Romanized Indic and Urdu\nreturn 400. Short Assamese without ৰ or ৱ is often detected as Bengali — pass\n`as-IN`.\n"
+          },
+          "voice_id": {
+            "type": "string",
+            "description": "Cloned voice ID (`svc-{uuid}`) from your voice library. Create one with\n`POST /voices/create`. Exactly one of `voice_id` or `ref_audio` must be provided.\n"
+          },
+          "ref_audio": {
+            "type": "string",
+            "description": "Base64-encoded reference audio clip (WAV recommended; also MP3, FLAC, OPUS, AAC,\nMULAW, ALAW, LINEAR16). Max 10 MB decoded size and 15 seconds. Exactly one of\n`voice_id` or `ref_audio` must be provided.\n"
+          },
+          "ref_text": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Deprecated. No longer needed, since the API transcribes `ref_audio` automatically.",
+            "deprecated": true
+          },
+          "pace": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0.5,
+            "maximum": 2,
+            "description": "Speech speed (0.5–2.0). 1.0 = natural speed."
+          },
+          "speech_sample_rate": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataSpeechSampleRate",
+            "description": "Output sample rate in Hz. When omitted, audio is returned at\n**22050 Hz**. An explicit value is resampled to that rate.\nFor headerless codecs (`linear16`, `mulaw`, `alaw`), decode at\nthis rate (or set the field explicitly).\n"
+          },
+          "enable_pretts": {
+            "type": "boolean",
+            "description": "Pre-TTS text normalization: numbers, currencies and dates converted to spoken\nform before synthesis. Defaults to the server-side setting.\n"
+          },
+          "remove_background_noise": {
+            "type": "boolean",
+            "default": false,
+            "description": "Remove background noise from the uploaded reference audio before synthesis.\nOnly applies when `ref_audio` is provided; ignored for `voice_id`.\nAdds processing latency before the first audio chunk -- roughly 1 second\nfor a typical reference clip.\n"
+          },
+          "output_audio_codec": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataOutputAudioCodec",
+            "default": "wav",
+            "description": "Audio codec for streamed frames. Default is `wav`\n(RIFF header + PCM). Allowed: `mp3`, `wav`, `linear16`, `mulaw`, `alaw`.\nUse `linear16` for lower-latency backend-to-backend streaming.\n"
+          },
+          "output_audio_bitrate": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionDataOutputAudioBitrate",
+            "default": "128k",
+            "description": "Bitrate for lossy codecs. Default is `128k`."
+          },
+          "min_buffer_size": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 200,
+            "default": 50,
+            "description": "Minimum character length that triggers buffer flushing for synthesis."
+          },
+          "max_chunk_length": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 500,
+            "default": 100,
+            "description": "Maximum length for sentence splitting."
+          }
+        },
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionData"
+      },
+      "voiceCloningStreaming_VoiceCloningConfigureConnection": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningConfigureConnectionData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "description": "Configuration message required as the first message after establishing the WebSocket connection.\nPass **exactly one** of `voice_id` (saved voice) or `ref_audio` (base64 reference clip).\n`target_language_code` is optional: omit it to detect the language from the first\nbuffered text, then that language stays locked until the next config.\n`ref_text` has been deprecated.\nSending both `voice_id` and `ref_audio` returns an error. Duration bounds, QC, and VAD\nare not accepted on this path.\n",
+        "title": "voiceCloningStreaming_VoiceCloningConfigureConnection"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningSendTextType": {
+        "type": "string",
+        "enum": [
+          "text"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningSendTextType"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningSendTextData": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2500,
+            "description": "Text to synthesise. At most 2500 characters per event."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningSendTextData"
+      },
+      "voiceCloningStreaming_VoiceCloningSendText": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningSendTextType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningSendTextData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "voiceCloningStreaming_VoiceCloningSendText"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningFlushSignalType": {
+        "type": "string",
+        "enum": [
+          "flush"
+        ],
+        "default": "flush",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningFlushSignalType"
+      },
+      "voiceCloningStreaming_VoiceCloningFlushSignal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningFlushSignalType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Forces the text buffer to process immediately, regardless of the min_buffer_size threshold. \nUse this when you need to process remaining text that hasn't reached the minimum buffer size.\nFlushing an empty buffer produces no audio, only the completion event if it is enabled.\n",
+        "title": "voiceCloningStreaming_VoiceCloningFlushSignal"
+      },
+      "ChannelsVoiceCloningStreamingMessagesVoiceCloningPingSignalType": {
+        "type": "string",
+        "enum": [
+          "ping"
+        ],
+        "default": "ping",
+        "title": "ChannelsVoiceCloningStreamingMessagesVoiceCloningPingSignalType"
+      },
+      "voiceCloningStreaming_VoiceCloningPingSignal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsVoiceCloningStreamingMessagesVoiceCloningPingSignalType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Send ping signal to keep the WebSocket connection alive. The connection automatically \ncloses after 60 seconds without any message. The server does not send a reply to a ping.\n",
+        "title": "voiceCloningStreaming_VoiceCloningPingSignal"
+      },
+      "speechToTextStreaming_language-code": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "en-IN",
+          "hi-IN",
+          "bn-IN",
+          "gu-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "od-IN",
+          "pa-IN",
+          "ta-IN",
+          "te-IN",
+          "as-IN",
+          "ur-IN",
+          "ne-IN",
+          "kok-IN",
+          "ks-IN",
+          "sd-IN",
+          "sa-IN",
+          "sat-IN",
+          "mni-IN",
+          "brx-IN",
+          "mai-IN",
+          "doi-IN"
+        ],
+        "description": "Specifies the language of the input audio in BCP-47 format.\n\n**Available Options:**\n- `unknown` (default): Use when the language is not known; the API will auto-detect.\n- `hi-IN`: Hindi\n- `bn-IN`: Bengali\n- `gu-IN`: Gujarati\n- `kn-IN`: Kannada\n- `ml-IN`: Malayalam\n- `mr-IN`: Marathi\n- `od-IN`: Odia\n- `pa-IN`: Punjabi\n- `ta-IN`: Tamil\n- `te-IN`: Telugu\n- `en-IN`: English\n- `as-IN`: Assamese\n- `ur-IN`: Urdu\n- `ne-IN`: Nepali\n- `kok-IN`: Konkani\n- `ks-IN`: Kashmiri\n- `sd-IN`: Sindhi\n- `sa-IN`: Sanskrit\n- `sat-IN`: Santali\n- `mni-IN`: Manipuri\n- `brx-IN`: Bodo\n- `mai-IN`: Maithili\n- `doi-IN`: Dogri\n",
+        "title": "speechToTextStreaming_language-code"
+      },
+      "speechToTextStreaming_model": {
+        "type": "string",
+        "enum": [
+          "saaras:v3",
+          "saaras:v4"
+        ],
+        "default": "saaras:v4",
+        "description": "Specifies the model to use for speech-to-text conversion.\n\n- **saaras:v4** (default, recommended, latest): Flexible output formats across all modes (transcribe, translate, verbatim, translit, codemix), supporting Global + Indian English and 22 Indic languages.\n\n- **saaras:v3** (legacy; use saaras:v4): State-of-the-art model with flexible output formats. Supports multiple modes via the `mode` parameter: transcribe, translate, verbatim, translit, codemix.\n",
+        "title": "speechToTextStreaming_model"
+      },
+      "speechToTextStreaming_mode": {
+        "type": "string",
+        "enum": [
+          "transcribe",
+          "translate",
+          "verbatim",
+          "translit",
+          "codemix"
+        ],
+        "default": "transcribe",
+        "description": "Mode of operation. **Only applicable when using saaras:v3 (legacy) or saaras:v4 models.**\n\nExample audio: 'मेरा फोन नंबर है 9840950950'\n\n- **transcribe** (default): Standard transcription in the original language with proper formatting and number normalization.\n  - Output: `मेरा फोन नंबर है 9840950950`\n\n- **translate**: Translates speech from any supported Indic language to English.\n  - Output: `My phone number is 9840950950`\n\n- **verbatim**: Exact word-for-word transcription without normalization, preserving filler words and spoken numbers as-is.\n  - Output: `मेरा फोन नंबर है नौ आठ चार zero नौ पांच zero नौ पांच zero`\n\n- **translit**: Romanization - Transliterates speech to Latin/Roman script only. Spoken numbers stay as words.\n  - Output: `Mera phone number hai nau aath chaar zero nau paanch zero nau paanch zero`\n\n- **codemix**: Code-mixed text with English words in English and Indic words in native script.\n  - Output: `मेरा phone number है 9840950950`\n",
+        "title": "speechToTextStreaming_mode"
+      },
+      "speechToTextStreaming_sample_rate": {
+        "type": "string",
+        "enum": [
+          "16000",
+          "8000"
+        ],
+        "description": "Audio sample rate for the WebSocket connection. When specified as a connection parameter, only 16kHz and 8kHz are supported. 8kHz is only available via this connection parameter. If not specified, defaults to 16kHz.",
+        "title": "speechToTextStreaming_sample_rate"
+      },
+      "speechToTextStreaming_high_vad_sensitivity": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Enable high VAD (Voice Activity Detection) sensitivity",
+        "title": "speechToTextStreaming_high_vad_sensitivity"
+      },
+      "speechToTextStreaming_vad_signals": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Enable VAD signals in response",
+        "title": "speechToTextStreaming_vad_signals"
+      },
+      "speechToTextStreaming_flush_signal": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Signal to flush the audio buffer and finalize transcription",
+        "title": "speechToTextStreaming_flush_signal"
+      },
+      "speechToTextStreaming_input_audio_codec": {
+        "type": "string",
+        "enum": [
+          "wav",
+          "pcm_s16le",
+          "pcm_l16",
+          "pcm_raw"
+        ],
+        "description": "Audio codec/format of the input stream. Use this when sending raw PCM audio.\nSupported values: wav, pcm_s16le, pcm_l16, pcm_raw.\n",
+        "title": "speechToTextStreaming_input_audio_codec"
+      },
+      "ResponseType": {
+        "type": "string",
+        "enum": [
+          "data",
+          "error",
+          "events"
+        ],
+        "description": "Type of WebSocket response",
+        "title": "ResponseType"
+      },
+      "SpeechToTextTranscriptionDataTimestamps": {
+        "type": "object",
+        "properties": {},
+        "description": "Always `null` over the WebSocket API — timestamps are not supported for streaming; use the REST or Batch API for timestamped transcripts.",
+        "title": "SpeechToTextTranscriptionDataTimestamps"
+      },
+      "SpeechToTextTranscriptionDataDiarizedTranscript": {
+        "type": "object",
+        "properties": {},
+        "description": "Always `null` over the WebSocket API — diarization is not supported for streaming; use the Batch API for diarized transcripts.",
+        "title": "SpeechToTextTranscriptionDataDiarizedTranscript"
+      },
+      "TranscriptionMetrics": {
+        "type": "object",
+        "properties": {
+          "audio_duration": {
+            "type": "number",
+            "format": "double",
+            "description": "Duration of processed audio in seconds"
+          },
+          "processing_latency": {
+            "type": "number",
+            "format": "double",
+            "description": "Processing latency in seconds"
+          }
+        },
+        "required": [
+          "audio_duration",
+          "processing_latency"
+        ],
+        "title": "TranscriptionMetrics"
+      },
+      "SpeechToTextTranscriptionData": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "Unique identifier for the request"
+          },
+          "transcript": {
+            "type": "string",
+            "description": "Transcript of the provided speech in original language"
+          },
+          "timestamps": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpeechToTextTranscriptionDataTimestamps"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Always `null` over the WebSocket API — timestamps are not supported for streaming; use the REST or Batch API for timestamped transcripts."
+          },
+          "diarized_transcript": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpeechToTextTranscriptionDataDiarizedTranscript"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Always `null` over the WebSocket API — diarization is not supported for streaming; use the Batch API for diarized transcripts."
+          },
+          "language_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "BCP-47 code of detected language"
+          },
+          "language_probability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "float",
+            "description": "Float value (0.0 to 1.0) indicating the probability of the detected language being correct. Higher values indicate higher confidence.\n\n**When it returns a value:**\n- When `language_code` is not provided in the request\n- When `language_code` is set to `unknown`\n\n**When it returns null:**\n- When a specific `language_code` is provided (language detection is skipped)\n"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/TranscriptionMetrics"
+          }
+        },
+        "required": [
+          "request_id",
+          "transcript",
+          "metrics"
+        ],
+        "title": "SpeechToTextTranscriptionData"
+      },
+      "ErrorData": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error message"
+          },
+          "code": {
+            "type": "string",
+            "description": "Error code"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ],
+        "title": "ErrorData"
+      },
+      "EventsDataSignalType": {
+        "type": "string",
+        "enum": [
+          "START_SPEECH",
+          "END_SPEECH"
+        ],
+        "description": "VAD signal type",
+        "title": "EventsDataSignalType"
+      },
+      "EventsData": {
+        "type": "object",
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "description": "Type of event"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Event timestamp"
+          },
+          "signal_type": {
+            "$ref": "#/components/schemas/EventsDataSignalType",
+            "description": "VAD signal type"
+          },
+          "occured_at": {
+            "type": "string",
+            "title": "float",
+            "description": "Epoch timestamp when the event occurred"
+          }
+        },
+        "description": "VAD events are sent when vad_signals=true. Fields may vary by event type.\n",
+        "title": "EventsData"
+      },
+      "SpeechToTextResponseData": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SpeechToTextTranscriptionData"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorData"
+          },
+          {
+            "$ref": "#/components/schemas/EventsData"
+          }
+        ],
+        "title": "SpeechToTextResponseData"
+      },
+      "speechToTextStreaming_speechToTextStreamingResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ResponseType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SpeechToTextResponseData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "speechToTextStreaming_speechToTextStreamingResponse"
+      },
+      "AudioDataSampleRate": {
+        "type": "string",
+        "enum": [
+          "16000",
+          "8000"
+        ],
+        "description": "Audio sample rate in Hz for this audio message. It must match the connection's `sample_rate`: `16000` by default, or `8000` if you connected with `sample_rate=8000`. Any other value returns an error.\n",
+        "title": "AudioDataSampleRate"
+      },
+      "AudioDataEncoding": {
+        "type": "string",
+        "enum": [
+          "audio/wav"
+        ],
+        "default": "audio/wav",
+        "description": "Audio encoding format",
+        "title": "AudioDataEncoding"
+      },
+      "AudioData": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "format": "base64",
+            "description": "Base64 encoded audio data"
+          },
+          "sample_rate": {
+            "$ref": "#/components/schemas/AudioDataSampleRate",
+            "description": "Audio sample rate in Hz for this audio message. It must match the connection's `sample_rate`: `16000` by default, or `8000` if you connected with `sample_rate=8000`. Any other value returns an error.\n"
+          },
+          "encoding": {
+            "$ref": "#/components/schemas/AudioDataEncoding",
+            "description": "Audio encoding format"
+          }
+        },
+        "required": [
+          "data",
+          "sample_rate",
+          "encoding"
+        ],
+        "title": "AudioData"
+      },
+      "speechToTextStreaming_audioMessage": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "$ref": "#/components/schemas/AudioData"
+          }
+        },
+        "required": [
+          "audio"
+        ],
+        "title": "speechToTextStreaming_audioMessage"
+      },
+      "ChannelsSpeechToTextStreamingMessagesFlushSignalType": {
+        "type": "string",
+        "enum": [
+          "flush"
+        ],
+        "default": "flush",
+        "description": "Type identifier for flush signal",
+        "title": "ChannelsSpeechToTextStreamingMessagesFlushSignalType"
+      },
+      "speechToTextStreaming_flushSignal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextStreamingMessagesFlushSignalType",
+            "description": "Type identifier for flush signal"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Signal to flush the audio buffer and force finalize partial transcriptions/translations",
+        "title": "speechToTextStreaming_flushSignal"
+      },
+      "speechToTextTranslateStreaming_model": {
+        "type": "string",
+        "enum": [
+          "saaras:v3"
+        ],
+        "default": "saaras:v3",
+        "description": "Model to be used for speech to text translation.\n\n- **saaras:v3** (default; legacy): Translation model that translates audio from any spoken Indic language to English.\n  - Example: Hindi audio → English text output\n\n`saaras:v4` is not supported on this endpoint. For the latest model (saaras:v4), use the `/speech-to-text` endpoint with `mode=\"translate\"`.\n",
+        "title": "speechToTextTranslateStreaming_model"
+      },
+      "speechToTextTranslateStreaming_sample_rate": {
+        "type": "string",
+        "enum": [
+          "16000",
+          "8000"
+        ],
+        "description": "Audio sample rate for the WebSocket connection. When specified as a connection parameter, only 16kHz and 8kHz are supported. 8kHz is only available via this connection parameter. If not specified, defaults to 16kHz.",
+        "title": "speechToTextTranslateStreaming_sample_rate"
+      },
+      "speechToTextTranslateStreaming_high_vad_sensitivity": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Enable high VAD (Voice Activity Detection) sensitivity",
+        "title": "speechToTextTranslateStreaming_high_vad_sensitivity"
+      },
+      "speechToTextTranslateStreaming_vad_signals": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Enable VAD signals in response",
+        "title": "speechToTextTranslateStreaming_vad_signals"
+      },
+      "speechToTextTranslateStreaming_flush_signal": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ],
+        "description": "Signal to flush the audio buffer and finalize transcription and translation",
+        "title": "speechToTextTranslateStreaming_flush_signal"
+      },
+      "speechToTextTranslateStreaming_input_audio_codec": {
+        "type": "string",
+        "enum": [
+          "wav",
+          "pcm_s16le",
+          "pcm_l16",
+          "pcm_raw"
+        ],
+        "description": "Audio codec/format of the input stream. Use this when sending raw PCM audio.\nSupported values: wav, pcm_s16le, pcm_l16, pcm_raw.\n",
+        "title": "speechToTextTranslateStreaming_input_audio_codec"
+      },
+      "SpeechToTextTranslateTranscriptionData": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "Unique identifier for the request"
+          },
+          "transcript": {
+            "type": "string",
+            "description": "English translation of the provided speech"
+          },
+          "language_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "BCP-47 code of detected source language (null when language detection is in progress)"
+          },
+          "language_probability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "float",
+            "description": "Float value (0.0 to 1.0) indicating the probability of the detected language being correct. Higher values indicate higher confidence.\n\n**When it returns a value:**\n- When `language_code` is not provided in the request\n- When `language_code` is set to `unknown`\n\n**When it returns null:**\n- When a specific `language_code` is provided (language detection is skipped)\n\nThe parameter is always present in the response.\n"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/TranscriptionMetrics"
+          }
+        },
+        "required": [
+          "request_id",
+          "transcript",
+          "metrics"
+        ],
+        "title": "SpeechToTextTranslateTranscriptionData"
+      },
+      "SpeechToTextTranslateResponseData": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SpeechToTextTranslateTranscriptionData"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorData"
+          },
+          {
+            "$ref": "#/components/schemas/EventsData"
+          }
+        ],
+        "title": "SpeechToTextTranslateResponseData"
+      },
+      "speechToTextTranslateStreaming_speechToTextTranslateStreamingResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ResponseType"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SpeechToTextTranslateResponseData"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "title": "speechToTextTranslateStreaming_speechToTextTranslateStreamingResponse"
+      },
+      "speechToTextTranslateStreaming_audioMessage": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "$ref": "#/components/schemas/AudioData"
+          }
+        },
+        "required": [
+          "audio"
+        ],
+        "title": "speechToTextTranslateStreaming_audioMessage"
+      },
+      "ChannelsSpeechToTextTranslateStreamingMessagesConfigMessageType": {
+        "type": "string",
+        "enum": [
+          "config"
+        ],
+        "default": "config",
+        "description": "Message type identifier for configuration",
+        "title": "ChannelsSpeechToTextTranslateStreamingMessagesConfigMessageType"
+      },
+      "speechToTextTranslateStreaming_configMessage": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextTranslateStreamingMessagesConfigMessageType",
+            "description": "Message type identifier for configuration"
+          },
+          "prompt": {
+            "type": "string",
+            "default": "",
+            "description": "Prompt for ASR model to improve transcription accuracy."
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "speechToTextTranslateStreaming_configMessage"
+      },
+      "ChannelsSpeechToTextTranslateStreamingMessagesFlushSignalType": {
+        "type": "string",
+        "enum": [
+          "flush"
+        ],
+        "default": "flush",
+        "description": "Type identifier for flush signal",
+        "title": "ChannelsSpeechToTextTranslateStreamingMessagesFlushSignalType"
+      },
+      "speechToTextTranslateStreaming_flushSignal": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChannelsSpeechToTextTranslateStreamingMessagesFlushSignalType",
+            "description": "Type identifier for flush signal"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Signal to flush the audio buffer and force finalize partial transcriptions/translations",
+        "title": "speechToTextTranslateStreaming_flushSignal"
+      }
+    }
+  }
+}

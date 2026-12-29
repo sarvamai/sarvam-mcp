@@ -1,0 +1,12 @@
+{
+  "openapi.json": {
+    "url": "https://docs.sarvam.ai/openapi/apis.json",
+    "fetched_at": "2026-12-29",
+    "sha256": "437dcaf1de3eee9f032d33c27670af4760d60847a576b9cae53cc70c8a3d14d2"
+  },
+  "asyncapi.json": {
+    "url": "https://docs.sarvam.ai/asyncapi.json",
+    "fetched_at": "2026-12-29",
+    "sha256": "73b8f3e6e17ffa25641567b0f5eaa674822f6effe369405daf6cd06d1737d515"
+  }
+}
