@@ -13,7 +13,7 @@ import importlib
 import json
 import os
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args, get_origin
 
@@ -111,24 +111,41 @@ def spec_values(spec: dict[str, Any], file: str, schema: str) -> set[str]:
 
 def literal_names(source: str) -> list[str]:
     """Names assigned at module level to a ``Literal[...]``, also when it is wrapped in another type."""
+    nodes = list(_module_level_nodes(ast.parse(source)))
+    # ``Literal`` itself, and X for ``from typing import Literal as X``.
+    spellings = {"Literal"} | {
+        alias.asname
+        for node in nodes
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == "Literal" and alias.asname
+    }
     names: list[str] = []
-    for node in ast.parse(source).body:
+    for node in nodes:
         if isinstance(node, ast.Assign):
             targets = node.targets
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
             targets = [node.target]
         else:
             continue
-        if any(_is_literal(child) for child in ast.walk(node.value)):
+        if any(_is_literal(child, spellings) for child in ast.walk(node.value)):
             names += [target.id for target in targets if isinstance(target, ast.Name)]
     return names
 
 
-def _is_literal(node: ast.AST) -> bool:
+def _module_level_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """Everything that runs in module scope: also inside if, try and with, not in functions or classes."""
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            yield child
+            yield from _module_level_nodes(child)
+
+
+def _is_literal(node: ast.AST, spellings: set[str]) -> bool:
     if not isinstance(node, ast.Subscript):
         return False
-    # Name.id for ``Literal``, Attribute.attr for ``typing.Literal``.
-    return "Literal" in (getattr(node.value, "id", None), getattr(node.value, "attr", None))
+    # Name.id for ``Literal`` or its alias, Attribute.attr for ``typing.Literal``.
+    return getattr(node.value, "id", None) in spellings or getattr(node.value, "attr", None) == "Literal"
 
 
 def discover_literals(folder: Path) -> set[str]:
@@ -323,6 +340,35 @@ def function(argument: Literal["a"] = "a"):
     (tmp_path / "sub" / "new.py").write_text(source, encoding="utf-8")
     expected = {"sub.new.Plain", "sub.new.Annotation", "sub.new.Optional", "sub.new.Wrapped"}
     assert discover_literals(tmp_path) == expected
+
+
+@pytest.mark.parametrize("module", ["typing", "typing_extensions"])
+def test_literal_imported_under_another_name_is_discovered(module: str):
+    assert literal_names(f"from {module} import Literal as L\nMode = L[1]\nOther = list[int]") == ["Mode"]
+
+
+def test_literals_in_module_level_blocks_are_discovered():
+    source = """
+from typing import Literal
+
+if True:
+    InIf = Literal[1]
+else:
+    InElse = Literal[1]
+try:
+    InTry = Literal[1]
+except ImportError:
+    with context:
+        InNested = Literal[1]
+
+if True:
+    def function():
+        Local = Literal[1]
+
+    class Class:
+        Attribute = Literal[1]
+"""
+    assert literal_names(source) == ["InIf", "InElse", "InTry", "InNested"]
 
 
 def test_coverage_reports_unlisted_leftover_and_double_entries():
