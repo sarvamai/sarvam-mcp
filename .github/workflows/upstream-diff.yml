@@ -8,9 +8,11 @@ on:
     - cron: "23 4 * * *"
   workflow_dispatch:
   pull_request:
+    # Not src: test.yml already checks code changes against the vendored specs.
     paths:
       - "upstream/**"
       - "scripts/update_upstream_specs.py"
+      - "tests/test_upstream_specs.py"
       - ".github/workflows/upstream-diff.yml"
 
 permissions:

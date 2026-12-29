@@ -46,8 +46,8 @@ git diff upstream/
 Then, depending on the message:
 
 - **Breaking change (oasdiff):** adapt the tool, and commit the refreshed specs in the same PR.
-- **Value only in the spec, or only in our code:** update the `Literal` in `tools/` together with `code/_data.py` and `code/_snippets.py`. If the difference has to stay for now, add it to `differences` in `upstream/known-drift.json` with a reason.
-- **Known difference no longer exists:** delete it from `upstream/known-drift.json`.
+- **Value only in the spec, or only in our code:** update the `Literal` in `tools/` together with `code/_data.py` and `code/_snippets.py`. If the difference has to stay for now, add it to `differences` in `upstream/known-drift.json` with a reason. If the enum is compared with several schemas and only one differs, add the optional `schema` key with that schema's name to limit the entry to it.
+- **Known difference no longer exists:** delete it from `upstream/known-drift.json`. If it still exists in another schema of the same enum, limit the entry to that one with `schema` instead.
 - **Schema renamed or removed:** find its new name in the spec and update the mapping in `tests/test_upstream_specs.py`.
 - **New `Literal` is not checked:** add it to that mapping, or to `not_in_spec` in `upstream/known-drift.json` with a reason.
 

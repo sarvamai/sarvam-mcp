@@ -73,8 +73,23 @@ ASYNCAPI_SCHEMAS = {
     "stt.StreamType": "speechToTextRealtimeStreaming_stream_type",
     "tts.StreamSampleRate": "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeechSampleRate",
 }
-MAPPING = {name: (OPENAPI, schema) for name, schema in OPENAPI_SCHEMAS.items()}
-MAPPING |= {name: (ASYNCAPI, schema) for name, schema in ASYNCAPI_SCHEMAS.items()}
+# Further schemas of enums above that another API also uses.
+MORE_SCHEMAS = [
+    ("_common.TtsModel", ASYNCAPI, "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataModel"),
+    (
+        "_common.TtsLanguageCode",
+        ASYNCAPI,
+        "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataLanguageCode",
+    ),
+    (VOICES, ASYNCAPI, "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataSpeaker"),
+    ("stt.SttMode", ASYNCAPI, "speechToTextRealtimeStreaming_mode"),
+    ("stt.SttModel", OPENAPI, "Sarvam_Model_API_SpeechToTextBatchModel"),
+    ("_chat_models.V2ChatModel", OPENAPI, "V2ModelIds"),
+]
+MAPPING = [(name, OPENAPI, schema) for name, schema in OPENAPI_SCHEMAS.items()]
+MAPPING += [(name, ASYNCAPI, schema) for name, schema in ASYNCAPI_SCHEMAS.items()]
+MAPPING += MORE_SCHEMAS
+MAPPED_ENUMS = {name for name, _, _ in MAPPING}
 
 
 # ---- Loading ----------------------------------------------------------------
@@ -195,11 +210,13 @@ def compare(
     name: str, schema: str, ours: set[str], spec: set[str], differences: list[dict[str, Any]]
 ) -> list[str]:
     problems: list[str] = []
+    # An entry without ``schema`` applies to every schema of its enum.
+    entries = [e for e in differences if e["enum"] == name and e.get("schema", schema) == schema]
     for key, actual, where in (
         ("only_in_spec", spec - ours, "in the spec but not in our code"),
         ("only_in_code", ours - spec, "in our code but not in the spec"),
     ):
-        known = {value for entry in differences if entry["enum"] == name for value in entry.get(key, [])}
+        known = {value for entry in entries for value in entry.get(key, [])}
         if new := sorted(actual - known):
             problems.append(f"{name} (schema {schema}): {where}: {new}")
         if gone := sorted(known - actual):
@@ -208,6 +225,11 @@ def compare(
                 f"Delete it from {key} in upstream/known-drift.json"
             )
     return problems
+
+
+def enum_problems(name: str, file: str, schema: str) -> list[str]:
+    spec = spec_values(load_json(spec_dir() / file), file, schema)
+    return compare(name, schema, our_values(name), spec, known_drift()["differences"])
 
 
 def coverage_problems(found: set[str], compared: set[str], not_in_spec: set[str]) -> list[str]:
@@ -269,23 +291,21 @@ def channel_problems(paths: dict[str, str], spec: dict[str, Any]) -> list[str]:
 # ---- The real code against the specs ----------------------------------------
 
 
-@pytest.mark.parametrize("name", MAPPING)
-def test_enum_matches_spec(name: str):
-    file, schema = MAPPING[name]
-    spec = spec_values(load_json(spec_dir() / file), file, schema)
-    problems = compare(name, schema, our_values(name), spec, known_drift()["differences"])
+@pytest.mark.parametrize(("name", "file", "schema"), MAPPING)
+def test_enum_matches_spec(name: str, file: str, schema: str):
+    problems = enum_problems(name, file, schema)
     assert not problems, "\n".join(problems)
 
 
 def test_every_literal_in_tools_is_accounted_for():
     problems = coverage_problems(
-        discover_literals(TOOLS_DIR), MAPPING.keys() - {VOICES}, set(known_drift()["not_in_spec"])
+        discover_literals(TOOLS_DIR), MAPPED_ENUMS - {VOICES}, set(known_drift()["not_in_spec"])
     )
     assert not problems, "\n".join(problems)
 
 
 def test_known_drift_file_is_well_formed():
-    problems = drift_file_problems(known_drift(), MAPPING)
+    problems = drift_file_problems(known_drift(), MAPPED_ENUMS)
     assert not problems, "\n".join(problems)
 
 
@@ -316,6 +336,29 @@ def test_compare_accepts_known_differences_of_that_enum_only():
     ours, spec = {"red", "blue"}, {"red", "green"}
     assert compare("x.Color", "ColorIds", ours, spec, [{"enum": "x.Color", **entry}]) == []
     assert len(compare("x.Color", "ColorIds", ours, spec, [{"enum": "x.Other", **entry}])) == 2
+
+
+def test_known_difference_can_be_limited_to_one_schema():
+    entry = {"enum": "x.Color", "schema": "ColorIds", "only_in_spec": ["green"], "reason": "known"}
+    assert compare("x.Color", "ColorIds", {"red"}, {"red", "green"}, [entry]) == []
+    assert compare("x.Color", "OtherIds", {"red"}, {"red"}, [entry]) == []
+    assert compare("x.Color", "OtherIds", {"red"}, {"red", "green"}, [entry]) == [
+        "x.Color (schema OtherIds): in the spec but not in our code: ['green']"
+    ]
+
+
+def test_value_removed_from_only_the_websocket_enum_is_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    schema = "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataModel"
+    shutil.copyfile(VENDORED / OPENAPI, tmp_path / OPENAPI)
+    # Not load_json: its result is cached and shared, so it must not be changed.
+    spec = json.loads((VENDORED / ASYNCAPI).read_text(encoding="utf-8"))
+    spec["components"]["schemas"][schema]["enum"].remove("bulbul:v3")
+    (tmp_path / ASYNCAPI).write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setenv("SARVAM_SPEC_DIR", str(tmp_path))
+    problems = [p for entry in MAPPING if entry[0] == "_common.TtsModel" for p in enum_problems(*entry)]
+    assert problems == [f"_common.TtsModel (schema {schema}): in our code but not in the spec: ['bulbul:v3']"]
 
 
 @pytest.mark.parametrize("key", ["only_in_spec", "only_in_code"])
