@@ -75,6 +75,7 @@ ASYNCAPI_SCHEMAS = {
 }
 # Further schemas of enums above that another API also uses.
 MORE_SCHEMAS = [
+    ("_common.TtsModel", ASYNCAPI, "textToSpeechStreaming_model"),
     ("_common.TtsModel", ASYNCAPI, "ChannelsTextToSpeechStreamingMessagesConfigureConnectionDataModel"),
     (
         "_common.TtsLanguageCode",
