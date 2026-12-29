@@ -7,6 +7,7 @@ from fastmcp.exceptions import ToolError
 
 from sarvam_mcp.code.snippets import _validate
 from sarvam_mcp.tools import translate
+from sarvam_mcp.workflows import dub, localize
 from tests.tools.conftest import call_tool
 
 CASES = [
@@ -98,3 +99,91 @@ def test_builder_defaults_to_mayura():
         "/translate", {"input": "hello", "source_language_code": "en-IN", "target_language_code": "ur-IN"}
     )
     assert [item["field"] for item in issues if item["severity"] == "error"] == ["target_language_code"]
+
+
+@pytest.mark.parametrize(
+    ("model", "source", "target", "valid"),
+    [
+        *CASES,
+        pytest.param("mayura:v1", "unknown", "hi-IN", True, id="mayura-unknown-source"),
+        pytest.param("sarvam-translate:v1", "unknown", "hi-IN", False, id="sarvam-unknown-source"),
+    ],
+)
+async def test_localize_translation_languages(
+    make_server, httpx_mock, tmp_path, model, source, target, valid
+):
+    src = tmp_path / "messages.json"
+    src.write_text(json.dumps({"hello": "Hello"}), encoding="utf-8")
+    output = tmp_path / "localized.json"
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/translate",
+        method="POST",
+        json={"translated_text": "mock translation"},
+        is_optional=not valid,
+    )
+
+    server = make_server(localize)
+    args = dict(
+        source_path=str(src),
+        output_path=str(output),
+        source_language_code=source,
+        target_language_code=target,
+        model=model,
+    )
+    if not valid:
+        with pytest.raises(ToolError, match="source_language_code|target_language_code"):
+            await call_tool(server, "sarvam_tools_localize", **args)
+        assert not httpx_mock.get_requests()
+        assert not output.exists()
+    else:
+        result = await call_tool(server, "sarvam_tools_localize", **args)
+        assert result["strings_translated"] == 1
+        assert json.loads(output.read_text(encoding="utf-8")) == {"hello": "mock translation"}
+        request = httpx_mock.get_request()
+        body = json.loads(request.content)
+        assert body["source_language_code"] == ("auto" if source == "unknown" else source)
+        assert body["target_language_code"] == target
+        assert body["model"] == model
+
+
+@pytest.mark.parametrize(("model", "valid"), [("mayura:v1", False), ("sarvam-translate:v1", True)])
+async def test_dub_translation_languages(make_server, httpx_mock, tmp_path, model, valid):
+    audio = tmp_path / "source.wav"
+    audio.write_bytes(b"mock audio")
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/speech-to-text",
+        method="POST",
+        json={"transcript": "hello", "language_code": "ur-IN"},
+    )
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/translate",
+        method="POST",
+        json={"translated_text": "mock translation"},
+        is_optional=not valid,
+    )
+    httpx_mock.add_response(
+        url="https://api.sarvam.ai/text-to-speech",
+        method="POST",
+        json={"audios": ["YQ=="]},
+        is_optional=not valid,
+    )
+
+    server = make_server(dub)
+    args = dict(audio_path=str(audio), target_language_code="hi-IN", translate_model=model)
+    if not valid:
+        with pytest.raises(ToolError, match="source_language_code"):
+            await call_tool(server, "sarvam_tools_dub", **args)
+        assert [request.url.path for request in httpx_mock.get_requests()] == ["/speech-to-text"]
+    else:
+        result = await call_tool(server, "sarvam_tools_dub", **args)
+        assert result["translated_transcript"] == "mock translation"
+        requests = httpx_mock.get_requests()
+        assert [request.url.path for request in requests] == [
+            "/speech-to-text",
+            "/translate",
+            "/text-to-speech",
+        ]
+        body = json.loads(requests[1].content)
+        assert body["source_language_code"] == "ur-IN"
+        assert body["target_language_code"] == "hi-IN"
+        assert body["model"] == model
