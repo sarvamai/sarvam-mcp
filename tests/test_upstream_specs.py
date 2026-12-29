@@ -111,26 +111,42 @@ def spec_values(spec: dict[str, Any], file: str, schema: str) -> set[str]:
 
 def literal_names(source: str) -> list[str]:
     """Names assigned at module level to a ``Literal[...]``, also when it is wrapped in another type."""
-    nodes = list(_module_level_nodes(ast.parse(source)))
-    # ``Literal`` itself, and X for ``from typing import Literal as X``.
-    spellings = {"Literal"} | {
-        alias.asname
-        for node in nodes
-        if isinstance(node, ast.ImportFrom)
-        for alias in node.names
-        if alias.name == "Literal" and alias.asname
-    }
+    # ``Literal`` itself, and X for ``from typing import Literal as X`` or ``X = Literal``.
+    spellings = {"Literal"}
     names: list[str] = []
-    for node in nodes:
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets = [node.target]
-        else:
-            continue
-        if any(_is_literal(child, spellings) for child in ast.walk(node.value)):
-            names += [target.id for target in targets if isinstance(target, ast.Name)]
+    for node in _module_level_nodes(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom):
+            spellings |= {alias.asname for alias in node.names if alias.name == "Literal" and alias.asname}
+        for name, value in _assignments(node):
+            if _is_spelling(value, spellings):
+                spellings.add(name)
+            elif any(_is_literal(child, spellings) for child in ast.walk(value)):
+                names.append(name)
     return names
+
+
+def _assignments(node: ast.AST) -> Iterator[tuple[str, ast.expr]]:
+    """Each name that this statement or ``:=`` assigns, with its value."""
+    if isinstance(node, ast.Assign):
+        for target in node.targets:
+            yield from _unpack(target, node.value)
+    elif isinstance(node, ast.AnnAssign | ast.NamedExpr) and node.value is not None:
+        yield from _unpack(node.target, node.value)
+
+
+def _unpack(target: ast.expr, value: ast.expr) -> Iterator[tuple[str, ast.expr]]:
+    if isinstance(target, ast.Name):
+        yield target.id, value
+    elif isinstance(target, ast.Starred):
+        yield from _unpack(target.value, value)
+    elif isinstance(target, ast.Tuple | ast.List):
+        values = value.elts if isinstance(value, ast.Tuple | ast.List) else []
+        starred = any(isinstance(item, ast.Starred) for item in [*target.elts, *values])
+        if starred or len(values) != len(target.elts):
+            # No clear pairs: give every name the whole value, so that no Literal is missed.
+            values = [value] * len(target.elts)
+        for item, item_value in zip(target.elts, values, strict=True):
+            yield from _unpack(item, item_value)
 
 
 def _module_level_nodes(node: ast.AST) -> Iterator[ast.AST]:
@@ -142,10 +158,12 @@ def _module_level_nodes(node: ast.AST) -> Iterator[ast.AST]:
 
 
 def _is_literal(node: ast.AST, spellings: set[str]) -> bool:
-    if not isinstance(node, ast.Subscript):
-        return False
+    return isinstance(node, ast.Subscript) and _is_spelling(node.value, spellings)
+
+
+def _is_spelling(node: ast.AST, spellings: set[str]) -> bool:
     # Name.id for ``Literal`` or its alias, Attribute.attr for ``typing.Literal``.
-    return getattr(node.value, "id", None) in spellings or getattr(node.value, "attr", None) == "Literal"
+    return getattr(node, "id", None) in spellings or getattr(node, "attr", None) == "Literal"
 
 
 def discover_literals(folder: Path) -> set[str]:
@@ -345,6 +363,25 @@ def function(argument: Literal["a"] = "a"):
 @pytest.mark.parametrize("module", ["typing", "typing_extensions"])
 def test_literal_imported_under_another_name_is_discovered(module: str):
     assert literal_names(f"from {module} import Literal as L\nMode = L[1]\nOther = list[int]") == ["Mode"]
+
+
+@pytest.mark.parametrize(
+    ("statement", "expected"),
+    [
+        ("Mode, Format = Literal[1], Literal[2]", ["Mode", "Format"]),
+        ("Mode, NUMBER = Literal[1], 2", ["Mode"]),
+        ("[Mode, (NUMBER, Format)] = [Literal[1], (2, Literal[3])]", ["Mode", "Format"]),
+        ("Mode, *Rest = Literal[1], Literal[2], Literal[3]", ["Mode", "Rest"]),
+        ("Mode = Format = Literal[1]", ["Mode", "Format"]),
+        ("(Mode := Literal[1])", ["Mode"]),
+        ("L = Literal\nMode = L[1]", ["Mode"]),
+        ("L = typing.Literal\nMode = L[1]", ["Mode"]),
+        ("L: Any = Literal\nM = L\nMode = M[1]", ["Mode"]),
+        ("L, NUMBER = Literal, 2\nMode = L[1]", ["Mode"]),
+    ],
+)
+def test_every_form_of_assignment_is_discovered(statement: str, expected: list[str]):
+    assert literal_names(statement) == expected
 
 
 def test_literals_in_module_level_blocks_are_discovered():
