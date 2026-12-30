@@ -1109,7 +1109,7 @@ RATE_LIMITS_DISCLAIMER = (
 # ---------------------------------------------------------------------------
 # Integrations, migrations and self-hosting — served by sarvam_code_integration.
 # Source: docs.sarvam.ai/api/integration/*, /api/migrations/*, /api/self-hosted/*
-# Last reviewed against the docs: 2026-12-02.
+# Last reviewed against the docs: 2026-12-30.
 # ---------------------------------------------------------------------------
 
 _DOCS = "https://docs.sarvam.ai"
@@ -1117,7 +1117,7 @@ _DOCS = "https://docs.sarvam.ai"
 INTEGRATIONS: dict[str, dict[str, Any]] = {
     "livekit": {
         "kind": "voice agent framework (Python)",
-        "install": 'pip install "livekit-agents[sarvam]>=1.9.0,<2"',
+        "install": 'pip install "livekit-agents[sarvam]>=1.9.1,<2"',
         "classes": "sarvam.STTRealtime, sarvam.LLM, sarvam.TTS",
         "recommended_config": (
             'sarvam.STTRealtime(model="saaras:v4", language="auto", mode="transcribe", stream_type="fast"); '
@@ -1130,6 +1130,12 @@ INTEGRATIONS: dict[str, dict[str, Any]] = {
             "The plugin TTS default is bulbul:v3; set model='bulbul:v4-flash' explicitly.",
             "Odia is or-IN on realtime STT, od-IN on TTS.",
             "From plugin 1.7.1, sarvam-30b, sarvam-30b-16k, sarvam-105b-32k and sarvam-m raise ValueError.",
+            "STTRealtime language is 'auto' or en-IN plus the 22 scheduled Indian languages; 'unknown' raises "
+            "ValueError. Mid-call update_options(keyterms=[...]) needs livekit-plugins-sarvam 1.9.1 or later "
+            "(keyterms work on saaras:v4 only).",
+            "sarvam.LLM() defaults to sarvam-105b and accepts only sarvam-105b, sarvam-105b-conversations, gemma4 "
+            "and glm5.2; glm5.2 is retired at the API (404) and glm5.3 raises ValueError. reasoning_effort and "
+            "wiki_grounding are dropped silently on models that don't take them; images only on gemma4.",
         ],
         "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-live-kit",
                  f"{_DOCS}/api/integration/livekit-production-best-practices"],
@@ -1147,6 +1153,13 @@ INTEGRATIONS: dict[str, dict[str, Any]] = {
             "Pipecat's type hint lists only low/medium/high for reasoning_effort, but 'none' is sent as-is and is "
             "what you want for voice.",
             "SarvamLLMService rejects retired names (sarvam-30b, sarvam-30b-16k, sarvam-105b-32k, sarvam-m).",
+            "SarvamLLMService model allowlist (pipecat-ai 1.19): sarvam-105b, sarvam-105b-conversations, gemma4, "
+            "glm5.3, glm5.3-flash, deepseekv4.1-flash, deepseekv4.1-flash-1017, "
+            "deepseekv4.1-flash-1017-interactive and, since 1.19.0, qwen38-27b; any other name raises ValueError. "
+            "Images only on gemma4 and qwen38-27b.",
+            "SarvamTTSService defaults to bulbul:v4-flash since pipecat-ai 1.19.0 (bulbul:v3 before); bulbul:v2 is "
+            "rejected by the API as deprecated. Settings(dict_id=...) applies a pronunciation dictionary.",
+            "max_completion_tokens is sent as max_tokens since pipecat-ai 1.19.0; earlier versions drop it.",
             "Use an 8000 Hz TTS sample rate on telephony transports.",
         ],
         "docs": [f"{_DOCS}/api/integration/build-voice-agent-with-pipecat",
