@@ -69,6 +69,33 @@ async def test_guidelines_keys_must_match_targets(make_server, httpx_mock, tmp_p
     assert httpx_mock.get_requests() == []
 
 
+async def test_odia_guidelines_follow_target(make_server, httpx_mock, tmp_path):
+    body = await _doc_translate(
+        make_server,
+        httpx_mock,
+        tmp_path,
+        target_language_codes=["od-IN"],
+        language_specific_guidelines={"od-IN": "Keep prices in digits"},
+    )
+    assert body["target_language_codes"] == ["or-IN"]
+    assert body["language_specific_guidelines"] == {"or-IN": "Keep prices in digits"}
+
+
+async def test_conflicting_odia_guideline_keys_rejected(make_server, httpx_mock, tmp_path):
+    doc = tmp_path / "a.pdf"
+    doc.write_bytes(b"x")
+    with pytest.raises(ToolError, match="Use only one of od-IN and or-IN"):
+        await call_tool(
+            make_server(document_translate),
+            "sarvam_tools_document_translate",
+            document_path=str(doc),
+            source_language_code="en-IN",
+            target_language_codes=["od-IN"],
+            language_specific_guidelines={"od-IN": "a", "or-IN": "b"},
+        )
+    assert httpx_mock.get_requests() == []
+
+
 async def test_dubbing_editor_flow_and_odia(make_server, httpx_mock, tmp_path):
     media = tmp_path / "v.mp4"
     media.write_bytes(b"x")
