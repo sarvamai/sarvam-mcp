@@ -29,6 +29,14 @@ from sarvam_mcp.http.retry import retry_async
 from sarvam_mcp.observability import CallMetrics, metrics_from_response_headers
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+
+# WebSocket limits are set explicitly rather than left to the websockets library
+# defaults: the defaults (a 1 MiB max message, no open timeout) are invisible here
+# and change between websockets majors (#171).
+WS_OPEN_TIMEOUT = 10.0
+WS_PING_INTERVAL = 20.0
+WS_PING_TIMEOUT = 20.0
+WS_MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 USER_AGENT = f"sarvam-mcp/{__version__}"
 
 
@@ -199,7 +207,14 @@ class SarvamClient:
 
         provider = current_auth()
         headers = await provider.headers(scope=scope)
-        async with websockets.connect(url, additional_headers=headers) as ws:
+        async with websockets.connect(
+            url,
+            additional_headers=headers,
+            open_timeout=WS_OPEN_TIMEOUT,
+            ping_interval=WS_PING_INTERVAL,
+            ping_timeout=WS_PING_TIMEOUT,
+            max_size=WS_MAX_MESSAGE_BYTES,
+        ) as ws:
             yield ws
 
     # ---- internals ------------------------------------------------------
