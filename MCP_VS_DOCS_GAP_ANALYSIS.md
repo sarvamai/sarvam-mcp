@@ -87,7 +87,7 @@ Sources: `fern/api-reference-docs/chat-completion/overview.mdx` ("V2 models", "V
 | Translate | `POST /translate` | `translate` | ✅ (minor, §5) |
 | Transliterate | `POST /transliterate` | `transliterate` | ⚠️ §5 |
 | Language ID | `POST /text-lid` | `identify_language` | ✅ |
-| Chat V1 (legacy) | `/v1/chat/completions` | `llm_complete` | ⚠️ only legacy endpoint |
+| Chat V1 (legacy) | `/v1/chat/completions` | — | `llm_complete` now uses `/v2/chat/completions` |
 | **Chat V2** | `POST /v2/chat/completions` | — | ❌ |
 | **Responses API** | `POST /v2/responses` (+ stream) | — | ❌ |
 | **Embeddings** | `POST /v2/embeddings` (`embeddinggemma-2`) | — | ❌ |

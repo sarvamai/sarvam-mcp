@@ -473,6 +473,7 @@ response = client.chat.completions_v2(
     messages=[{"role": "user", "content": "Explain photosynthesis briefly."}],
     reasoning_effort="high",
     max_tokens=16384,
+    request_options={"timeout_in_seconds": 600},  # long answers can take minutes
 )
 print(response.choices[0].message.content)
 '''
@@ -484,6 +485,7 @@ response = client.responses.create(
     store=False,
     reasoning={"effort": "high"},
     max_output_tokens=16384,
+    request_options={"timeout_in_seconds": 600},  # long answers can take minutes
 )
 print(response.output)
 '''
