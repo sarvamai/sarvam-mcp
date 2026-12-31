@@ -11,6 +11,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import (
     TtsLanguageCode,
@@ -58,6 +59,8 @@ _OPUS_RATES = {8000, 16000, 24000, 48000}
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_tts_speak",
+        title="Convert Text to Speech",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Generate speech from text with bulbul:v3 (default) or bulbul:v4-flash. "
@@ -201,6 +204,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_tts_stream",
+        title="Stream Text to Speech",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Streaming variant of sarvam_tools_tts_speak using the TTS WebSocket. "

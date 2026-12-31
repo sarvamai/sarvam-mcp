@@ -1,13 +1,10 @@
 """Chat Completion V2 — ``POST /v2/chat/completions``.
 
 The OpenAI-compatible chat API for Sarvam-105B and the open-weight Token Factory
-models. Unlike ``sarvam_tools_llm_complete`` (which targets the legacy /v1 endpoint for the
-Sarvam models and only routes here as a convenience) this tool exposes the whole V2 contract:
+models. ``sarvam_tools_llm_complete`` calls the same endpoint with the common options; this
+tool exposes the whole V2 contract:
 log probabilities, ``extra_body``, session affinity, ``developer``/``tool`` roles, image input
 and the per-model reasoning rules.
-
-Provisioned Throughput models (``deepseekv4-pro``, ``kimi-k3.1-pro``) are
-enabled per organisation — contact Sarvam support to get access.
 """
 
 from __future__ import annotations
@@ -17,7 +14,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
-from sarvam_mcp.http.errors import SarvamAPIError
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._chat_models import (
     CANNOT_DISABLE_THINKING,
@@ -29,9 +26,7 @@ from sarvam_mcp.tools._chat_models import (
     TEXT_ONLY_MODELS,
     V2ChatModel,
     check_v2_sampling,
-    is_provisioned,
-    provisioned_access_error,
-    provisioned_note,
+    fill_glm53_defaults,
 )
 from sarvam_mcp.tools._common import ready_ctx
 
@@ -80,7 +75,6 @@ def _validate_request(
     top_k: int | None,
     response_format: dict[str, Any] | None,
     session_id: str | None,
-    seed: int | None = None,
     extra_body: dict[str, Any] | None = None,
 ) -> list[str]:
     """Raise on combinations the API rejects; return non-fatal warnings."""
@@ -88,7 +82,7 @@ def _validate_request(
     if reasoning_effort == "none" and model in CANNOT_DISABLE_THINKING:
         raise ValueError(
             f"{model} cannot turn thinking off (reasoning_effort='none' is not accepted). "
-            "Use low/high/max, or pick deepseekv4.1-flash-1017, deepseekv4-pro or qwen38-27b."
+            "Use low/high/max, or pick deepseekv4.1-flash-1214 or qwen38-27b."
         )
     if reasoning_effort == "medium" and model not in MEDIUM_EFFORT_MODELS:
         warnings.append(
@@ -111,7 +105,7 @@ def _validate_request(
         raise ValueError("top_logprobs takes effect only with logprobs=True.")
     if top_k == 0:
         raise ValueError("top_k=0 is rejected; use -1 to disable or a value >= 1.")
-    check_v2_sampling(model, seed=seed, top_k=top_k, extra_body=extra_body)
+    check_v2_sampling(model, top_k=top_k, extra_body=extra_body)
     if model == "qwen38-27b" and response_format and reasoning_effort != "none":
         raise ValueError(
             "qwen38-27b structured output needs reasoning_effort='none' (with thinking on the "
@@ -127,6 +121,8 @@ def _validate_request(
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_chat_v2_complete",
+        title="Generate Chat Completion (Full Options)",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Chat Completion V2 (POST /v2/chat/completions) — the OpenAI-compatible API for "
@@ -134,22 +130,19 @@ def register(mcp: FastMCP) -> None:
             "sarvam_tools_llm_complete) when you need V2 features: logprobs, `developer`/`tool` roles, "
             "inline image input, session affinity, `top_k`/`repetition_penalty`, or `extra_body`. "
             "`sarvam-105b-conversations` (32K ctx, reasoning off only) is served here too.\n\n"
-            "Serverless (any key): sarvam-105b, sarvam-105b-conversations, glm5.3, glm5.3-flash, "
+            "Models: sarvam-105b, sarvam-105b-conversations, glm5.3, glm5.3-flash, "
             "gemma4, deepseekv4.1-flash-1017, "
-            "deepseekv4.1-flash-1017-interactive, qwen38-27b.\n"
-            "PROVISIONED THROUGHPUT (enabled per organisation — contact Sarvam support at "
-            "support@sarvam.ai with the model and expected volume): deepseekv4-pro, kimi-k3.1-pro. "
-            "Without access deepseekv4-pro returns 400 and kimi-k3.1-pro 404; run "
-            "sarvam_tools_list_models to see what your key can use.\n\n"
-            "Per-model rules (checked before the call): `n` must be 1; reasoning_effort 'none' only "
-            "on deepseekv4.1-flash-1017[-interactive], deepseekv4-pro, qwen38-27b (glm5.3, "
-            "glm5.3-flash, kimi-k3.1-pro always think; gemma4 is off unless set); 'medium' only on "
-            "sarvam-105b, deepseek*, kimi-k3.1-pro, qwen38-27b; logprobs not on glm5.3/kimi-k3.1-pro; "
-            "image input only on glm5.3-flash, gemma4, deepseek V4.1 Flash, kimi-k3.1-pro (also "
-            "video), qwen38-27b (inline data: URIs); sarvam-105b/glm5.3/gemma4 allow 4 stop "
+            "deepseekv4.1-flash-1017-interactive, deepseekv4.1-flash-1214, qwen38-27b.\n"
+            "Run sarvam_tools_list_models for the live list.\n\n"
+            "Per-model rules (checked before the call): `n` must be 1; reasoning_effort 'none' is "
+            "rejected on glm5.3 and glm5.3-flash, which always think (gemma4 is off "
+            "unless set); 'medium' only on "
+            "sarvam-105b, deepseek*, qwen38-27b; logprobs not on glm5.3; "
+            "image input only on glm5.3-flash, gemma4, deepseek V4.1 Flash, "
+            "qwen38-27b (inline data: URIs); sarvam-105b/glm5.3/gemma4 allow 4 stop "
             "sequences max. "
-            "Set `max_tokens` explicitly — reasoning tokens count against it and only glm5.3 has a "
-            "(2048) default. Prices: see sarvam_code_pricing."
+            "Set `max_tokens` explicitly — reasoning tokens count against it. glm5.3 gets "
+            "reasoning_effort high and max_tokens 16384 unless you set them. Prices: see sarvam_code_pricing."
         ),
     )
     async def sarvam_chat_v2_complete(
@@ -165,7 +158,7 @@ def register(mcp: FastMCP) -> None:
         max_tokens: int | None = Field(
             default=None,
             ge=1,
-            description="Includes reasoning tokens. Only glm5.3 defaults to 2048 — set it explicitly.",
+            description="Includes reasoning tokens. Defaults to 16384 on glm5.3; no cap elsewhere.",
         ),
         temperature: float | None = Field(
             default=None, ge=0.0, le=2.0, description="API default 1."
@@ -176,14 +169,15 @@ def register(mcp: FastMCP) -> None:
         reasoning_effort: V2Effort | None = Field(
             default=None,
             description=(
-                "none | low | medium | high | max. Defaults: max on glm5.3 and kimi-k3.1-pro; high on "
+                "none | low | medium | high | max. Defaults: high on glm5.3 (max often uses the "
+                "whole token limit); high on "
                 "glm5.3-flash, deepseek*; gemma4 off. 'none' only where thinking can be disabled; "
                 "'medium' only on some models."
             ),
         ),
         stop: str | list[str] | None = Field(default=None, description="Stop sequence(s)."),
         seed: int | None = Field(
-            default=None, description="OpenAI-SDK compatibility only. Rejected by kimi-k3.1-pro (400).",
+            default=None, description="OpenAI-SDK compatibility only."
         ),
         frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
         presence_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
@@ -209,7 +203,7 @@ def register(mcp: FastMCP) -> None:
         ),
         repetition_penalty: float | None = Field(default=None, gt=0.0, le=2.0),
         logprobs: bool | None = Field(
-            default=None, description="Not supported on glm5.3 or kimi-k3.1-pro (400)."
+            default=None, description="Not supported on glm5.3 (400)."
         ),
         top_logprobs: int | None = Field(
             default=None, ge=0, description="Needs logprobs=True. Omit entirely on glm5.3."
@@ -237,14 +231,12 @@ def register(mcp: FastMCP) -> None:
             top_k=top_k,
             response_format=response_format,
             session_id=session_id,
-            seed=seed,
             extra_body=extra_body,
         )
         if tool_choice == "required" and not tools:
             raise ValueError("tool_choice='required' needs at least one tool (400 otherwise).")
-        if is_provisioned(model):
-            await ctx.info(provisioned_note(model))
 
+        reasoning_effort, max_tokens = fill_glm53_defaults(model, reasoning_effort, max_tokens)
         body: dict[str, Any] = {"model": model, "messages": messages}
         for key, val in (
             ("max_tokens", max_tokens),
@@ -270,15 +262,7 @@ def register(mcp: FastMCP) -> None:
         headers = {"x-session-affinity": session_id} if session_id else None
 
         with measure_tool() as metrics:
-            try:
-                payload, call = await sc.client.post_json(
-                    CHAT_V2_PATH, json_body=body, headers=headers
-                )
-            except SarvamAPIError as exc:
-                better = provisioned_access_error(exc, model)
-                if better is not None:
-                    raise better from exc
-                raise
+            payload, call = await sc.client.generate(CHAT_V2_PATH, json_body=body, headers=headers)
             metrics.merge(call)
 
         resp = payload if isinstance(payload, dict) else {}

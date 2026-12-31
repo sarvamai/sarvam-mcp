@@ -447,6 +447,9 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         },
         "response_oai_compatible": True,
         "notes": (
+            "Legacy: use /v2/chat/completions for new code; it serves these models and the "
+            "open-weight ones. When moving, turn reasoning off with reasoning_effort 'none' "
+            "(on /v2 null leaves it ON). "
             "OpenAI-compatible. Two models live on this v1 endpoint: sarvam-105b (default, "
             "complex reasoning/coding/agentic tool use) and "
             "sarvam-105b-conversations (post-trained for real-time dialogue and "
@@ -459,8 +462,9 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "headroom (300+) or omit max_tokens; reasoning_effort='low' "
             "reduces but does not eliminate this. "
             "For the open-weight models (glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017[-interactive], "
-            "deepseekv4-pro, kimi-k3.1-pro, qwen38-27b) use /v2/chat/completions, which is GA since "
-            "2026-10-20 — sarvam_tools_llm_complete routes to it automatically. n>1 returns 400 on both "
+            "deepseekv4.1-flash-1214, "
+            "qwen38-27b) use /v2/chat/completions, which is GA since "
+            "2026-10-20. n>1 returns 400 on both "
             "endpoints since 2026-11-07. Sarvam-M and Sarvam-30B are deprecated; use sarvam-105b."
         ),
     },
@@ -469,7 +473,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "model": "sarvam-prism | clef",
         "content_type": "application/json",
         "request_body": {
-            "model":     "str, required — 'sarvam-prism' (serverless) or 'clef' (Provisioned Throughput; also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
+            "model":     "str, required — 'sarvam-prism' or 'clef' (also reads base64 images, up to 65,536 tokens/request, 1-255 options, 1-10 levels). Case-sensitive",
             "state":     "str | object | array, required — the input; objects/arrays are sent as compact JSON. Never truncated",
             "questions": "object, required (>=1) — your question id -> {type, instructions, criteria}. No other keys",
             "questions.*.type":         "str — noul (yes/no) | choice (pick one) | score (ordered scale), lowercase",
@@ -764,54 +768,47 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
 API_REFERENCE.update({
     "/v2/chat/completions": {
         "method": "POST",
-        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b",
+        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4.1-flash-1214 | qwen38-27b",
         "content_type": "application/json",
         "request_body": {
             "model":              "str, required, case-sensitive (GET /v2/models lists what your key can use)",
             "messages":           "list, required — roles system|developer|user|assistant|tool (qwen38-27b rejects developer: use system). Images only as inline data:image URIs",
             "temperature":        "float 0-2, default 1",
             "top_p":              "float >0..1, default 0.95",
-            "max_tokens":         "int — defaults to 2048 on glm5.3 only; other models have no small default, so set it explicitly (includes reasoning tokens)",
-            "reasoning_effort":   "none|low|medium|high|max — low/high/max on every reasoning model; medium on sarvam-105b, deepseek*, kimi-k3.1-pro (runs as high), qwen38-27b; none only on deepseek* and qwen38-27b (kimi-k3.1-pro 400s; glm5.3/glm5.3-flash keep thinking). Default max on glm5.3/kimi-k3.1-pro, high on glm5.3-flash/deepseek*, off on gemma4; sarvam-105b-conversations ignores it",
+            "max_tokens":         "int — includes reasoning tokens. No default cap, except 2048 on glm5.3, where the default effort (max) can use all of it and leave the answer empty: send 16384 with reasoning_effort high",
+            "reasoning_effort":   "none|low|medium|high|max — low/high/max on every reasoning model; medium on sarvam-105b, deepseek*, qwen38-27b; none on every model except glm5.3 and glm5.3-flash (400). Default max on glm5.3, high on glm5.3-flash/deepseek*, off on gemma4; sarvam-105b-conversations ignores it",
             "n":                  "must be 1 (n>1 -> 400 invalid_request_error)",
             "stop":               "str | list[str] (up to 4)",
             "tools / tool_choice / parallel_tool_calls": "function tools only; tool_choice none|auto|required|{function}",
             "response_format":    "json_object | json_schema (strict defaults false)",
-            "top_k":              "-1 or >=1 (0 rejected); 400 on glm5.3 and kimi-k3.1-pro",
-            "seed / min_p":       "400 on kimi-k3.1-pro (min_p via extra_body)",
+            "top_k":              "-1 or >=1 (0 rejected); 400 on glm5.3",
             "repetition_penalty": ">0 and <=2",
-            "logprobs / top_logprobs": "not supported on glm5.3 or kimi-k3.1-pro",
+            "logprobs / top_logprobs": "not supported on glm5.3",
             "stream / stream_options": "stream_options.include_usage only with stream:true",
         },
         "headers": "api-subscription-key (required); optional x-session-affinity for multi-turn routing",
         "notes": (
             "Body limit 10,485,760 bytes. Errors: 400, 402 (credits), 403 (invalid keys appear as 403), "
-            "404 (unknown model / no provisioned access), 413, 429, 502 model_call_failed, 503 model_overloaded. "
-            "PROVISIONED THROUGHPUT models (deepseekv4-pro, kimi-k3.1-pro; also clef and "
-            "embeddinggemma-2 on other endpoints) are enabled per organisation — contact Sarvam support "
-            "(support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model and your expected volume. "
-            "Without access deepseekv4-pro returns 400 invalid_request_error ('…runs on Provisioned Throughput and is not "
-            "enabled for your organisation') and is still listed by GET /v2/models; the others return 404 not_found_error "
-            "and are NOT listed. "
-            "Per-model rules: reasoning_effort none only on deepseekv4.1-flash-1017[-interactive]/deepseekv4-pro/qwen38-27b "
-            "(glm5.3, glm5.3-flash, kimi-k3.1-pro always think; gemma4 off unless set); logprobs 400 on glm5.3 and "
-            "kimi-k3.1-pro; image input (inline data: URIs only) on glm5.3-flash, gemma4, deepseekv4.1-flash-1017*, "
-            "kimi-k3.1-pro (also video), qwen38-27b; stop: sarvam-105b/glm5.3/gemma4 max 4 (400), others accept more; "
+            "404 (unknown model), 413, 429, 502 model_call_failed, 503 model_overloaded. "
+            "Per-model rules: reasoning_effort none is a 400 on glm5.3 and glm5.3-flash, "
+            "which always think (gemma4 off unless set); logprobs 400 on glm5.3; "
+            "image input (inline data: URIs only) on glm5.3-flash, gemma4, deepseekv4.1-flash-*, "
+            "qwen38-27b; stop: sarvam-105b/glm5.3/gemma4 max 4 (400), others accept more; "
             "only gemma4 honours x-session-affinity; qwen38-27b structured output needs reasoning_effort none; "
-            "max_tokens default 2048 on glm5.3 only (set it explicitly — reasoning counts against it); "
-            "body limit 10 MiB (32 MiB deepseekv4.1-flash-1017); auth failures are 403 not 401. "
-            "Context: sarvam-105b 128K; glm5.3/glm5.3-flash/deepseek/kimi 1M; gemma4/qwen38-27b 256K."
+            "glm5.3 defaults (effort max, max_tokens 2048) can return empty answers: send reasoning_effort high and max_tokens 16384; "
+            "body limit 10 MiB (32 MiB deepseekv4.1-flash-*); auth failures are 403 not 401. "
+            "Context: sarvam-105b 128K; glm5.3/glm5.3-flash/deepseek 1M; gemma4/qwen38-27b 256K."
         ),
     },
     "/v2/responses": {
         "method": "POST",
-        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4-pro (provisioned) | kimi-k3.1-pro (provisioned) | qwen38-27b",
+        "model": "sarvam-105b | sarvam-105b-conversations | glm5.3 | glm5.3-flash | gemma4 | deepseekv4.1-flash-1017 | deepseekv4.1-flash-1017-interactive | deepseekv4.1-flash-1214 | qwen38-27b",
         "content_type": "application/json",
         "request_body": {
             "model":             "str, required",
             "input":             "str | list of items, required",
             "instructions":      "str",
-            "max_output_tokens": "int — no default cap; always set it",
+            "max_output_tokens": "int — always set it. No default cap, except 2048 on glm5.3 (can leave the answer empty: send 16384 with effort high)",
             "reasoning":         "{effort: none|low|medium|high|max (per model), summary: auto|detailed}",
             "tools":             "FLAT shape {type:'function', name, description, parameters, strict}; the nested chat shape -> 400",
             "text":              "{format: {type: text|json_object|json_schema}}",
@@ -821,14 +818,14 @@ API_REFERENCE.update({
             "Stateless: store must be false/omitted; previous_response_id, conversation, background:true, "
             "max_tool_calls, prompt, item_reference -> 400; GET /v2/responses/{id} always 404. "
             "n and seed are ignored (open-weight models return 400 for n, even n=1) and open-weight models reject stop. "
-            "glm5.3 / glm5.3-flash accept only low|high. top_k returns 400 on glm5.3, kimi-k3.1-pro, qwen38-27b and deepseekv4.1-flash-1017 (the -interactive variant accepts it). Logprobs: send top_logprobs with "
-            "include=['message.output_text.logprobs'] (400 on glm5.3, gemma4, kimi-k3.1-pro). GET /v2/responses and "
+            "glm5.3 / glm5.3-flash accept only low|high. top_k returns 400 on glm5.3 and qwen38-27b. Logprobs: send top_logprobs with "
+            "include=['message.output_text.logprobs'] (400 on glm5.3, gemma4). GET /v2/responses and "
             "DELETE /v2/responses/{id} return 405."
         ),
     },
     "/v2/embeddings": {
         "method": "POST",
-        "model": "embeddinggemma-2 (Provisioned Throughput)",
+        "model": "embeddinggemma-2",
         "content_type": "application/json",
         "request_body": {
             "model":           "str, required — 'embeddinggemma-2'",
@@ -852,11 +849,9 @@ API_REFERENCE.update({
     "/v2/models": {
         "method": "GET",
         "content_type": "-",
-        "response": {"data": "list of {id, created, owned_by, access: standard|provisioned}"},
+        "response": {"data": "list of {id, created, owned_by, access}"},
         "notes": (
-            "Also GET /v2/models/{model_id}. deepseekv4-pro is listed for every key (400 without access); "
-            "kimi-k3.1-pro, clef and embeddinggemma-2 appear only once Sarvam has enabled "
-            "Provisioned Throughput for your org (contact support)."
+            "Also GET /v2/models/{model_id}."
         ),
     },
     "/v2/dictate": {
@@ -962,14 +957,9 @@ def _tokens(inp: float, cached: float | None, out: float | None, note: str) -> d
         "unit": "per 1M tokens",
         "rates_inr": {"input": inp, "cached_input": cached, "output": out},
         "same_on_all_plans": True,
-        "access": "provisioned" if note.startswith("Provisioned Throughput") else "serverless",
+        "access": "serverless",
         "tier": note,
     }
-    if entry["access"] == "provisioned":
-        entry["how_to_get_access"] = (
-            "Enabled per organisation — contact Sarvam support (support@sarvam.ai, "
-            "https://docs.sarvam.ai/api/getting-started/help) with the model and your expected volume."
-        )
     return entry
 
 
@@ -1017,24 +1007,16 @@ PRICING: dict[str, dict[str, Any]] = {
     "gemma4":               _tokens(35, 10, 90, "serverless (Gemma 4 31B)"),
     "deepseekv4.1-flash-1017": _tokens(14, 0.25, 55, "serverless. Cut from 25/0.5/105 on 2026-11-07; introductory pricing through the end of 2026"),
     "deepseekv4.1-flash-1017-interactive": _tokens(25, 0.5, 105, "serverless. >200 tokens/s (about 80 on the standard model)"),
-    "deepseekv4-pro":       _tokens(115, 4, 350, "Provisioned Throughput — enabled per org (contact support)"),
-    "kimi-k3.1-pro":        _tokens(200, 20, 950, "Provisioned Throughput — enabled per org (contact support)"),
+    "deepseekv4.1-flash-1214": _tokens(14, 0.25, 55, "serverless. Newest DeepSeek V4.1 Flash checkpoint; introductory pricing through the end of 2026"),
     "qwen38-27b":           _tokens(18, 5, 230, "serverless (Qwen 3.8 27B)"),
-    "clef":                 _tokens(20, None, None, "Provisioned Throughput decision model (contact support), billed on input only"),
-    "embeddinggemma-2":     _tokens(2, None, None, "Provisioned Throughput (contact support), billed on input only, POST /v2/embeddings"),
+    "clef":                 _tokens(20, None, None, "serverless decision model, billed on input only"),
+    "embeddinggemma-2":     _tokens(2, None, None, "serverless, billed on input only, POST /v2/embeddings"),
 }
-
-PROVISIONED_THROUGHPUT_NOTE = (
-    "Provisioned Throughput models (deepseekv4-pro, kimi-k3.1-pro, clef, embeddinggemma-2) "
-    "are NOT self-serve: capacity is set up for your workload and enabled per organisation. Contact "
-    "Sarvam support (support@sarvam.ai, https://docs.sarvam.ai/api/getting-started/help) with the model "
-    "you need and your expected volume. Without access deepseekv4-pro returns 400 and the others 404."
-)
 
 PRICING_DISCLAIMER = (
     "Prices are in INR, exclude GST, and mirror docs.sarvam.ai/api/getting-started/pricing "
-    "as of 2026-12-02. Introductory pricing on sarvam-105b, sarvam-105b-conversations and "
-    "deepseekv4.1-flash-1017 runs through the end of 2026. Credits never expire; new verified "
+    "as of 2026-12-02. Introductory pricing on sarvam-105b, sarvam-105b-conversations, "
+    "deepseekv4.1-flash-1017 and deepseekv4.1-flash-1214 runs through the end of 2026. Credits never expire; new verified "
     "users receive INR 100 of free credits. Exhausted credits return HTTP 402 "
     "(insufficient_quota_error), which is separate from 429. Confirm live rates at "
     "https://indus.sarvam.ai/billing before quoting production numbers."
@@ -1051,9 +1033,6 @@ DEPRECATED_MODELS: dict[str, str] = {
     "bulbul:v2": "Removed — returns HTTP 400. Use bulbul:v4-flash or bulbul:v3.",
     "bulbul:v1": "Deprecated since 2025-04-30 — use bulbul:v4-flash or bulbul:v3.",
     "bulbul:v3-beta": "Beta tag replaced by the stable bulbul:v3 (2026-02); rejected by self-hosted Bulbul.",
-    "kimi-k3": "No longer offered (2026-11-06) — use kimi-k3.1-pro or glm5.3-flash.",
-    "mimo-v2.6-flash": "No longer offered (2026-11-06) — use glm5.3-flash for the lowest price.",
-    "mimo-v2.6-pro": "No longer offered (2026-11-06).",
 }
 
 
@@ -1084,7 +1063,7 @@ RATE_LIMITS: dict[str, dict[str, Any]] = {
     "voice_cloning":       _limit(60, 200, 300, 1000),
     "voice_watermark_detect": {"unit": "req/min", "all_plans": 5, "note": "Free, consumes no credits."},
     "translate_transliterate_lid": _limit(60, 200, 1000, 2000, note="POST /translate, /transliterate, /text-lid"),
-    "llm_default":         _limit(50, 200, 1000, 2000, note="gemma4, glm5.3, glm5.3-flash, deepseekv4.1-flash-1017(-interactive), deepseekv4-pro, kimi-k3.1-pro, qwen38-27b"),
+    "llm_default":         _limit(50, 200, 1000, 2000, note="gemma4, glm5.3, glm5.3-flash, deepseekv4.1-flash-1017(-interactive), deepseekv4.1-flash-1214, qwen38-27b"),
     "llm_sarvam_105b":     _limit(60, 200, 1000, 2000, note="sarvam-105b and sarvam-105b-conversations"),
     "decision_and_embedding": _limit(120, 500, 1200, 2000, note="sarvam-prism, clef, embeddinggemma-2"),
     "dubbing":             _limit(5, 50, 300, 300),
@@ -1202,8 +1181,7 @@ INTEGRATIONS: dict[str, dict[str, Any]] = {
     "openai-sdk": {
         "kind": "drop-in client",
         "install": "pip install openai",
-        "classes": 'OpenAI(api_key=SARVAM_API_KEY, base_url="https://api.sarvam.ai/v1")  # /v2 for open-weight '
-                   "models, Responses and embeddings",
+        "classes": 'OpenAI(api_key=SARVAM_API_KEY, base_url="https://api.sarvam.ai/v2")',
         "pitfalls": ["Change base_url, api_key and model; nothing else. Reasoning comes back alongside the content."],
         "docs": [f"{_DOCS}/api/token-factory/migrations/from-openrouter/overview"],
     },
@@ -1263,7 +1241,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     "gemini": {
         "auth": "x-goog-api-key -> api-subscription-key",
         "param_map": {
-            "POST /v1beta/interactions": "POST /v1/chat/completions",
+            "POST /v1beta/interactions": "POST /v2/chat/completions",
             "input": "messages [{role, content}]",
             "system_instruction": "a system message in messages",
             "generation_config.temperature / top_p / max_output_tokens / stop_sequences": "temperature, top_p, max_tokens, stop",
@@ -1274,7 +1252,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     },
     "openai-compatible": {
         "auth": "Bearer key -> your Sarvam key (OpenAI SDK sends it as Authorization)",
-        "param_map": {"base_url": "https://api.sarvam.ai/v1 (sarvam-105b) or https://api.sarvam.ai/v2 (open-weight models)"},
+        "param_map": {"base_url": "https://api.sarvam.ai/v2"},
         "docs": [f"{_DOCS}/api/token-factory/migrations/from-openrouter/overview",
                  f"{_DOCS}/api/token-factory/migrations/from-together/overview",
                  f"{_DOCS}/api/token-factory/migrations/from-fireworks/overview"],

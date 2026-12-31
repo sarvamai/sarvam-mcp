@@ -11,6 +11,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import (
     LanguageCode,
@@ -30,12 +31,15 @@ from sarvam_mcp.workflows._helpers import (
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_voice",
+        title="Reply to Voice Message",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "End-to-end voice agent loop: transcribe an Indic audio file, "
             "send the transcript to the Indic-tuned LLM for a reply, then "
             "synthesize the reply to audio.\n\n"
-            "Returns: transcript, reply text, output audio file path. "
+            "Returns: transcript, reply text, output audio file path, and `reply_truncated` "
+            "(true if the reply hit its length cap). "
             "Default reply language follows the detected input language; "
             "set `reply_language` to force a specific output."
         ),
@@ -82,7 +86,8 @@ def register(mcp: FastMCP) -> None:
                 "`sarvam-105b-conversations` (default, 32K ctx) — post-trained "
                 "for real-time dialogue/voice agents, which is what this workflow "
                 "is. Switch to `sarvam-105b` (128K ctx) only if a reply needs "
-                "deep reasoning, coding, or a long context window."
+                "the larger model or a long context window. It answers with reasoning off "
+                "here, to keep the reply quick."
             ),
         ),
     ) -> dict[str, Any]:
@@ -102,13 +107,16 @@ def register(mcp: FastMCP) -> None:
                 target_tts_lang = reply_language or _coerce_tts_language(detected_lang)
 
                 await ctx.info("Generating LLM reply…")
-                reply_text = await llm_complete(
+                reply_text, truncated = await llm_complete(
                     sc,
                     [
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": transcript},
                     ],
                     model=llm_model,
+                    # Reasoning would count against the reply's token cap and can use all of it.
+                    reasoning_effort="none",
+                    max_tokens=1500,
                     metrics=metrics,
                 )
                 if not reply_text:
@@ -129,6 +137,7 @@ def register(mcp: FastMCP) -> None:
             "transcript": transcript,
             "detected_language": detected_lang,
             "reply_text": reply_text,
+            "reply_truncated": truncated,
             "reply_language": target_tts_lang,
             "audio_file_path": stored.file_path,
             "audio_resource_uri": stored.resource_uri,

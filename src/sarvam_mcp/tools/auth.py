@@ -15,6 +15,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import DESTRUCTIVE
 from sarvam_mcp.auth.api_key import StaticKeyProvider
 from sarvam_mcp.auth.context import set_auth
 
@@ -25,7 +26,7 @@ DASHBOARD_URL = "https://indus.sarvam.ai/key-management"
 def register(mcp: FastMCP) -> None:
     """Register the API key management tool."""
 
-    @mcp.tool()
+    @mcp.tool(title="Set Sarvam API Key", annotations=DESTRUCTIVE)
     async def sarvam_tools_set_api_key(
         ctx: Context,
         api_key: str = Field(

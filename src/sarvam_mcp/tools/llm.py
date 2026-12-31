@@ -2,36 +2,82 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._chat_models import (
     NO_DEVELOPER_ROLE_CHAT,
     check_v2_sampling,
-    is_provisioned,
-    provisioned_access_error,
-    provisioned_note,
+    fill_glm53_defaults,
 )
 from sarvam_mcp.tools._common import ChatModel, SarvamLLM, ready_ctx
 
-CHAT_PATH = "/v1/chat/completions"
-CHAT_V2_PATH = "/v2/chat/completions"
-# Models proven on the v1 endpoint keep using it; every other model needs v2.
-V1_MODELS = frozenset(SarvamLLM.__args__)  # type: ignore[attr-defined]
+CHAT_PATH = "/v2/chat/completions"
+SARVAM_MODELS = frozenset(SarvamLLM.__args__)  # type: ignore[attr-defined]
 
 ChatRole = Literal["system", "user", "assistant"]
-# V1 accepts low/medium/high; V2 models additionally take none/max (per-model —
-# e.g. kimi-k3.1-pro rejects "none"; the API returns 400 listing valid values).
+# Accepted levels differ per model (e.g. glm5.3 rejects "none"); the API returns 400
+# listing the valid values.
 ReasoningEffort = Literal["none", "low", "medium", "high", "max"]
+
+
+def assemble_chat_stream(raw: bytes | str) -> dict[str, Any]:
+    """Fold a chat-completions SSE stream into the body a non-streaming call returns."""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    content: list[str] = []
+    tool_calls: dict[int, dict[str, Any]] = {}
+    out: dict[str, Any] = {}
+    role = "assistant"
+    finish_reason = None
+    # Not splitlines(): it also breaks on U+2028 and similar, which replies may contain unescaped.
+    for line in text.split("\n"):
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            continue
+        chunk = json.loads(data)
+        if chunk.get("error"):
+            # The 200 status is already sent when a stream fails part-way.
+            error = chunk["error"]
+            message = error.get("message") if isinstance(error, dict) else error
+            raise SarvamAPIError(f"The model stream failed: {message}")
+        out["model"] = chunk.get("model") or out.get("model")
+        out["usage"] = chunk.get("usage") or out.get("usage")
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            role = delta.get("role") or role
+            content.append(delta.get("content") or "")
+            for call in delta.get("tool_calls") or []:
+                slot = tool_calls.setdefault(
+                    call.get("index", 0),
+                    {"id": None, "type": "function", "function": {"name": "", "arguments": ""}},
+                )
+                slot["id"] = call.get("id") or slot["id"]
+                fn = call.get("function") or {}
+                slot["function"]["name"] += fn.get("name") or ""
+                slot["function"]["arguments"] += fn.get("arguments") or ""
+            finish_reason = choice.get("finish_reason") or finish_reason
+    message = {
+        "role": role,
+        "content": "".join(content),
+        "tool_calls": [tool_calls[i] for i in sorted(tool_calls)] or None,
+    }
+    out["choices"] = [{"message": message, "finish_reason": finish_reason}]
+    return out
 
 
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_llm_complete",
+        title="Generate Chat Completion",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Generate chat completions with Sarvam's Indic-tuned LLM.\n\n"
@@ -42,13 +88,11 @@ def register(mcp: FastMCP) -> None:
             "real-time dialogue and voice agents; more natural/colloquial Indic "
             "replies. Same price as sarvam-105b. Prefer this one for low-latency "
             "conversational loops (e.g. behind sarvam_tools_voice).\n"
-            "- Open-weight models via /v2/chat/completions: `glm5.3`, `glm5.3-flash`, "
-            "`gemma4`, `deepseekv4.1-flash-1017`, `deepseekv4.1-flash-1017-interactive`, `qwen38-27b` "
-            "(serverless) and `deepseekv4-pro`, `kimi-k3.1-pro` "
-            "(PROVISIONED THROUGHPUT — enabled per organisation: contact Sarvam support, "
-            "support@sarvam.ai, with the model and expected volume).\n\n"
-            "For the full V2 contract (logprobs, session affinity, image input, extra_body, "
-            "per-model validation) use sarvam_tools_chat_v2_complete.\n\n"
+            "- Open-weight models: `glm5.3`, `glm5.3-flash`, "
+            "`gemma4`, `deepseekv4.1-flash-1017`, `deepseekv4.1-flash-1017-interactive`, "
+            "`deepseekv4.1-flash-1214`, `qwen38-27b`.\n\n"
+            "Calls /v2/chat/completions. For its full contract (logprobs, session affinity, "
+            "image input, extra_body, per-model validation) use sarvam_tools_chat_v2_complete.\n\n"
             "Supports 23 Indic languages with native, romanized, and "
             "code-mixed styles. OpenAI-compatible message format, including "
             "function calling (`tools`/`tool_choice`) and structured output "
@@ -67,25 +111,26 @@ def register(mcp: FastMCP) -> None:
             default="sarvam-105b",
             description=(
                 "`sarvam-105b` (flagship, 128K ctx), `sarvam-105b-conversations` "
-                "(32K ctx, voice/chat-agent tuned), or an open-weight model served "
-                "on /v2/chat/completions (glm5.3, glm5.3-flash, gemma4, "
-                "deepseekv4.1-flash-1017[-interactive], deepseekv4-pro, kimi-k3.1-pro, "
+                "(32K ctx, voice/chat-agent tuned), or an open-weight model (glm5.3, glm5.3-flash, gemma4, "
+                "deepseekv4.1-flash-1017[-interactive], deepseekv4.1-flash-1214, "
                 "qwen38-27b). IDs are case-sensitive."
             ),
         ),
         temperature: float | None = Field(
             default=None, ge=0.0, le=2.0,
             description=(
-                "Omit to use the API default for the model and mode: sarvam-105b = 1.0 with "
-                "reasoning on, 0.6 with reasoning off; sarvam-105b-conversations = 0.6; V2 "
-                "open-weight models = 1. Prefer changing temperature or top_p, not both."
+                "Omit to use the model's default (`default_parameters` in sarvam_tools_list_models). "
+                "Prefer changing temperature or top_p, not both."
             ),
         ),
         top_p: float | None = Field(
             default=None, gt=0.0, le=1.0,
-            description="Omit to use the API default (v1: 1.0; V2 models: 0.95). >0 and <=1.",
+            description="Omit to use the API default (0.95). >0 and <=1.",
         ),
-        max_tokens: int | None = Field(default=None, ge=1),
+        max_tokens: int | None = Field(
+            default=None, ge=1,
+            description="Includes reasoning tokens. Defaults to 16384 on glm5.3; no cap elsewhere.",
+        ),
         reasoning_effort: ReasoningEffort | None = Field(
             default=None,
             description=(
@@ -95,13 +140,17 @@ def register(mcp: FastMCP) -> None:
                 "NOT eliminate it — a small max_tokens (e.g. 20-100) can still come back "
                 "empty. If you set max_tokens, give it real headroom (300+); omitting "
                 "max_tokens entirely is the safest way to always get visible content. "
-                "Pass 'none' to switch reasoning off (sent as null on v1; the default temperature then drops "
-                "from 1.0 to 0.6 on sarvam-105b). Omit this field to use the API's own default effort."
+                "Pass 'none' to switch reasoning off (glm5.3 and glm5.3-flash "
+                "reject it). Omit this field to use the API's own default "
+                "effort (high on glm5.3)."
             ),
         ),
         stream: bool = Field(
             default=False,
-            description="Streaming via MCP isn't useful for chat — keep False unless testing.",
+            description=(
+                "The full reply is returned in one piece either way, so streaming has no benefit over "
+                "MCP — keep False unless testing."
+            ),
         ),
         stop: list[str] | None = Field(
             default=None, description="Up to 4 stop sequences.",
@@ -117,13 +166,16 @@ def register(mcp: FastMCP) -> None:
         ),
         top_k: int | None = Field(
             default=None, ge=-1,
-            description="V2 models only. -1 or >=1 enables top-k; 0 is rejected. Not supported on glm5.3.",
+            description="-1 disables; >=1 enables top-k. Some models reject 0. Not supported on glm5.3.",
         ),
         repetition_penalty: float | None = Field(
-            default=None, gt=0.0, le=2.0, description="V2 models only. >0 and <=2.",
+            default=None, gt=0.0, le=2.0, description=(
+                "Open-weight models only (>0 and <=2): on the Sarvam models, values above 1 make "
+                "replies incoherent and run on to the token limit."
+            ),
         ),
         parallel_tool_calls: bool | None = Field(
-            default=None, description="V2 models only. False limits the model to one tool call per turn.",
+            default=None, description="False limits the model to one tool call per turn.",
         ),
         tools: list[dict[str, Any]] = Field(
             default_factory=list,
@@ -142,11 +194,11 @@ def register(mcp: FastMCP) -> None:
         ),
     ) -> dict[str, Any]:
         sc = await ready_ctx(ctx)
+        reasoning_effort, max_tokens = fill_glm53_defaults(model, reasoning_effort, max_tokens)
         body: dict[str, Any] = {
             "model": model,
             "messages": messages,
-            # temperature/top_p are only sent when set so the API's per-model defaults apply
-            # (sarvam-105b: 1.0 reasoning on / 0.6 off; conversations: 0.6).
+            # temperature/top_p are only sent when set so the API's per-model defaults apply.
             "stream": stream,
         }
         if temperature is not None:
@@ -167,28 +219,25 @@ def register(mcp: FastMCP) -> None:
             body["seed"] = seed
         if n is not None:
             body["n"] = n
-        use_v2 = model not in V1_MODELS
-        if is_provisioned(model):
-            await ctx.info(provisioned_note(model))
-        if use_v2:
-            check_v2_sampling(model, seed=seed, top_k=top_k)
-            if model in NO_DEVELOPER_ROLE_CHAT and any(
-                isinstance(m, dict) and m.get("role") == "developer" for m in messages
-            ):
-                raise ValueError(
-                    f"{model} rejects the 'developer' role on Chat Completion V2 (400) — use 'system'."
-                )
-            if top_k is not None:
-                body["top_k"] = top_k
-            if repetition_penalty is not None:
-                body["repetition_penalty"] = repetition_penalty
-            if parallel_tool_calls is not None:
-                body["parallel_tool_calls"] = parallel_tool_calls
-        elif any(v is not None for v in (top_k, repetition_penalty, parallel_tool_calls)):
+        check_v2_sampling(model, top_k=top_k)
+        if model in NO_DEVELOPER_ROLE_CHAT and any(
+            isinstance(m, dict) and m.get("role") == "developer" for m in messages
+        ):
             raise ValueError(
-                "top_k, repetition_penalty and parallel_tool_calls are only supported on "
-                "V2 models (glm5.3, glm5.3-flash, gemma4, deepseek*, kimi*, qwen*)."
+                f"{model} rejects the 'developer' role on Chat Completion V2 (400) — use 'system'."
             )
+        if repetition_penalty is not None and model in SARVAM_MODELS:
+            # Live-tested 2026-12-22: from 1.05 up both models leak markup and never stop.
+            raise ValueError(
+                f"repetition_penalty is not usable on {model}: it makes replies incoherent. "
+                "Use frequency_penalty or presence_penalty instead."
+            )
+        if top_k is not None:
+            body["top_k"] = top_k
+        if repetition_penalty is not None:
+            body["repetition_penalty"] = repetition_penalty
+        if parallel_tool_calls is not None:
+            body["parallel_tool_calls"] = parallel_tool_calls
         warnings: list[str] = []
         if model == "sarvam-105b-conversations" and reasoning_effort not in (None, "none"):
             # Docs: a level is accepted but ignored — the model runs with reasoning off only.
@@ -196,15 +245,6 @@ def register(mcp: FastMCP) -> None:
                 "sarvam-105b-conversations runs with reasoning off only; the reasoning level is "
                 "accepted but ignored."
             )
-        if not use_v2:
-            if reasoning_effort == "max":
-                raise ValueError(
-                    "reasoning_effort 'max' needs a V2 model; v1 takes low/medium/high or 'none'."
-                )
-            if reasoning_effort == "none":
-                # v1 switches reasoning off with an explicit null (and the default temperature
-                # then drops from 1.0 to 0.6 on sarvam-105b).
-                body["reasoning_effort"] = None
         if tools:
             body["tools"] = tools
         if tool_choice is not None:
@@ -213,17 +253,11 @@ def register(mcp: FastMCP) -> None:
             body["response_format"] = response_format
 
         with measure_tool() as metrics:
-            try:
-                payload, call = await sc.client.post_json(
-                    CHAT_V2_PATH if use_v2 else CHAT_PATH, json_body=body
-                )
-            except SarvamAPIError as exc:
-                better = provisioned_access_error(exc, model)
-                if better is not None:
-                    raise better from exc
-                raise
+            payload, call = await sc.client.generate(CHAT_PATH, json_body=body)
             metrics.merge(call)
 
+        if stream:
+            payload = assemble_chat_stream(payload)
         choice = (payload.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         finish_reason = choice.get("finish_reason")
@@ -244,13 +278,12 @@ def register(mcp: FastMCP) -> None:
             if not content:
                 result["truncation_warning"] = (
                     "max_tokens was reached before any visible content was produced — "
-                    "consumed entirely by sarvam-105b's reasoning. Raise max_tokens "
-                    "substantially (300+) and/or pass reasoning_effort='low'; omitting "
-                    "max_tokens entirely is the most reliable fix."
+                    "consumed entirely by the model's reasoning. Pass a lower "
+                    "reasoning_effort ('low', or 'none' where supported) or raise max_tokens."
                 )
             else:
                 result["truncation_warning"] = (
                     "Output was truncated because max_tokens was reached. "
-                    "Increase max_tokens or omit it for the full response."
+                    "Increase max_tokens for the full response."
                 )
         return result

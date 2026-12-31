@@ -173,15 +173,13 @@ def resolve_tts_speaker(model: str, speaker: str | None) -> str:
 
 
 # Chat completions — same IDs as ``sarvam_tools_llm_complete``.
-# Both IDs are served on /v1/chat/completions: sarvam-105b (128K ctx, complex
+# The Sarvam-trained chat models: sarvam-105b (128K ctx, complex
 # reasoning/agentic/coding) and sarvam-105b-conversations (32K ctx, post-trained
 # for real-time dialogue and voice-agent workloads — same price, same schema).
 SarvamLLM = Literal["sarvam-105b", "sarvam-105b-conversations"]
 
 # Chat Completion V2 (`/v2/chat/completions`, GA since 2026-10-20) serves the
-# Sarvam models plus open-weight "Token Factory" models. Provisioned-throughput
-# models (deepseekv4-pro, kimi-k3.1-pro, qwen38-27b) only work for orgs Sarvam
-# has enabled: deepseekv4-pro returns 400, the others 404, without access.
+# Sarvam models plus open-weight "Token Factory" models.
 # Source: docs.sarvam.ai/api-reference/chat/chat-completions-v2 (case-sensitive IDs).
 ChatModel = Literal[
     "sarvam-105b",
@@ -191,8 +189,7 @@ ChatModel = Literal[
     "gemma4",
     "deepseekv4.1-flash-1017",
     "deepseekv4.1-flash-1017-interactive",
-    "deepseekv4-pro",
-    "kimi-k3.1-pro",
+    "deepseekv4.1-flash-1214",
     "qwen38-27b",
 ]
 

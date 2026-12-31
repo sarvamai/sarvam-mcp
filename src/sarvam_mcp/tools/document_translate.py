@@ -17,6 +17,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx
 from sarvam_mcp.tools._uploads import presigned_put_headers
@@ -36,6 +37,8 @@ Genre = Literal[
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_document_translate",
+        title="Translate Document",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Translate a whole document (PDF, Word, Excel, PowerPoint, HTML) "
@@ -136,6 +139,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_document_translate_status",
+        title="Check Document Translation",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Poll GET /translate/document/jobs/{job_id}/live-status. "

@@ -20,6 +20,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx, resolve_file_input
 from sarvam_mcp.tools.stt import _guess_audio_mime
@@ -61,6 +62,8 @@ _CODEC_EXT = {
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_cloned_voice_create",
+        title="Clone Voice",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Save a cloned voice from a reference recording (POST /voices/create, beta). Use 10-15 s "
@@ -131,6 +134,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_cloned_voice_speak",
+        title="Speak with Cloned Voice",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Speak text in a cloned voice (POST /voices/clone, beta). Give EXACTLY ONE of `voice_id` "
@@ -274,6 +279,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_cloned_voice_list",
+        title="List Cloned Voices",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "List saved cloned voices (GET /voices), newest first. Filter with `search` (name "
@@ -306,6 +313,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_cloned_voice_get",
+        title="Get Cloned Voice",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Get one cloned voice (GET /voices/{voice_id}): metadata, reference transcript, "
@@ -325,6 +334,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_cloned_voice_delete",
+        title="Delete Cloned Voice",
+        annotations=DESTRUCTIVE,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Delete a cloned voice (DELETE /voices/delete/{voice_id}). Irreversible; frees a slot "
@@ -343,6 +354,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_cloned_voice_watermark_detect",
+        title="Detect Audio Watermark",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Check whether audio carries Sarvam's watermark (POST /voices/watermark/detect, beta). "

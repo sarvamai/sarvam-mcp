@@ -21,6 +21,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE, READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx, resolve_file_input
 
@@ -49,6 +50,8 @@ POLL_INTERVAL_SECONDS = 5
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_vision_parse",
+        title="Parse Document",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Parse a document with Sarvam Vision (POST /doc-ai/v1/job/parse). "
@@ -131,6 +134,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_vision_extract",
+        title="Extract Document Fields",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Schema extraction with Sarvam Vision (POST /doc-ai/v1/job/extract). "
@@ -245,6 +250,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_vision_classify",
+        title="Classify Document",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Classify a document with Sarvam Vision (POST /doc-ai/v1/job/classify). Returns ONE "
@@ -380,6 +387,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_vision_split",
+        title="Split Document",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Split a bundle of pages into separate child documents with Sarvam Vision "
@@ -507,6 +516,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_vision_capabilities",
+        title="Get Document AI Limits",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "What Document AI offers on your deployment right now (GET /doc-ai/v1/capabilities): "
@@ -536,6 +547,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_vision_job_status",
+        title="Check Document AI Job",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Poll a Document AI job at GET /doc-ai/v1/job/{job_id}/status. "

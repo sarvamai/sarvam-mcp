@@ -27,15 +27,23 @@ AUDIO = base64.b64encode(b"RIFF....WAVEfmt fake audio bytes").decode()
 # ---- LLM routing ----------------------------------------------------------
 
 
-async def test_sarvam_models_stay_on_v1(make_server, httpx_mock):
+@pytest.mark.parametrize("model", ["sarvam-105b", "sarvam-105b-conversations"])
+async def test_sarvam_models_use_v2(make_server, httpx_mock, model):
     httpx_mock.add_response(
-        url="https://api.sarvam.ai/v1/chat/completions",
+        url="https://api.sarvam.ai/v2/chat/completions",
         json={"choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}]},
     )
     out = await call_tool(
-        make_server(llm), "sarvam_tools_llm_complete", messages=[{"role": "user", "content": "x"}]
+        make_server(llm),
+        "sarvam_tools_llm_complete",
+        model=model,
+        messages=[{"role": "user", "content": "x"}],
+        top_k=5,
+        parallel_tool_calls=False,
     )
+    body = json.loads(httpx_mock.get_requests()[0].content)
     assert out["content"] == "hi"
+    assert (body["model"], body["top_k"], body["parallel_tool_calls"]) == (model, 5, False)
 
 
 async def test_open_weight_models_route_to_v2(make_server, httpx_mock):
@@ -71,35 +79,85 @@ async def test_n_greater_than_one_rejected_before_call(make_server, httpx_mock):
     assert httpx_mock.get_requests() == []
 
 
-async def test_v2_only_params_rejected_on_v1_model(make_server, httpx_mock):
-    with pytest.raises(ToolError, match="only supported on V2"):
+async def test_repetition_penalty_rejected_on_sarvam_models(make_server, httpx_mock):
+    with pytest.raises(ToolError, match="repetition_penalty is not usable"):
         await call_tool(
             make_server(llm),
             "sarvam_tools_llm_complete",
             messages=[{"role": "user", "content": "x"}],
-            top_k=5,
+            repetition_penalty=1.1,
         )
     assert httpx_mock.get_requests() == []
 
 
-async def test_provisioned_model_404_gets_access_hint(make_server, httpx_mock):
+def _sse(*events: dict | str) -> bytes:
+    lines = [e if isinstance(e, str) else json.dumps(e) for e in events]
+    return "".join(f"data: {line}\n\n" for line in lines).encode()
+
+
+async def _stream(make_server, httpx_mock, body: bytes):
     httpx_mock.add_response(
         url="https://api.sarvam.ai/v2/chat/completions",
-        status_code=404,
-        json={"error": {"message": "model not found"}},
+        headers={"content-type": "text/event-stream; charset=utf-8"},
+        content=body,
     )
-    with pytest.raises(ToolError, match="Provisioned Throughput"):
-        await call_tool(
-            make_server(llm),
-            "sarvam_tools_llm_complete",
-            model="kimi-k3.1-pro",
-            messages=[{"role": "user", "content": "x"}],
-        )
+    return await call_tool(
+        make_server(llm),
+        "sarvam_tools_llm_complete",
+        messages=[{"role": "user", "content": "x"}],
+        stream=True,
+    )
+
+
+async def test_stream_is_assembled_into_one_reply(make_server, httpx_mock):
+    usage = {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}
+    out = await _stream(
+        make_server,
+        httpx_mock,
+        _sse(
+            {"model": "sarvam-105b", "choices": [{"delta": {"role": "assistant", "content": "नम"}}]},
+            {"choices": [{"delta": {"content": "स्ते"}, "finish_reason": "stop"}]},
+            {"choices": [], "usage": usage},
+            "[DONE]",
+        ),
+    )
+    assert (out["content"], out["finish_reason"]) == ("नमस्ते", "stop")
+    assert (out["usage"], out["model"], out["tool_calls"]) == (usage, "sarvam-105b", None)
+
+
+async def test_stream_keeps_unicode_line_separators(make_server, httpx_mock):
+    event = '{"choices": [{"delta": {"content": "a\u2028b\u0085c"}, "finish_reason": "stop"}]}'
+    out = await _stream(make_server, httpx_mock, _sse(event).replace(b"\n", b"\r\n"))
+    assert out["content"] == "a\u2028b\u0085c"
+
+
+async def test_stream_joins_tool_call_fragments(make_server, httpx_mock):
+    def part(index, **fields):
+        return {"choices": [{"delta": {"tool_calls": [{"index": index, **fields}]}}]}
+
+    out = await _stream(
+        make_server,
+        httpx_mock,
+        _sse(
+            part(0, id="a", function={"name": "weather", "arguments": '{"city":'}),
+            part(1, id="b", function={"name": "time", "arguments": "{}"}),
+            part(0, function={"arguments": '"Pune"}'}),
+            {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+        ),
+    )
+    calls = [(c["id"], c["function"]["name"], c["function"]["arguments"]) for c in out["tool_calls"]]
+    assert calls == [("a", "weather", '{"city":"Pune"}'), ("b", "time", "{}")]
+
+
+async def test_stream_error_event_is_raised(make_server, httpx_mock):
+    body = _sse({"choices": [{"delta": {"content": "par"}}]}, {"error": {"message": "overloaded"}})
+    with pytest.raises(ToolError, match="overloaded"):
+        await _stream(make_server, httpx_mock, body)
 
 
 async def test_402_maps_to_quota_error(make_server, httpx_mock):
     httpx_mock.add_response(
-        url="https://api.sarvam.ai/v1/chat/completions",
+        url="https://api.sarvam.ai/v2/chat/completions",
         status_code=402,
         json={"error": {"message": "no credits", "code": "insufficient_quota_error"}},
     )
@@ -353,6 +411,17 @@ async def test_watermark_detect(make_server, httpx_mock):
 
 
 # ---- Pronunciation update / TTS / transliterate ---------------------------
+
+
+async def test_pronunciation_create_returns_dictionary_id(make_server, httpx_mock):
+    httpx_mock.add_response(json={"dictionary_id": "p_abc12345"})
+    out = await call_tool(
+        make_server(pronunciation),
+        "sarvam_tools_pronunciation_create",
+        entries={"GST": "जी एस टी"},
+        language_code="hi-IN",
+    )
+    assert out["dictionary_id"] == "p_abc12345"
 
 
 async def test_pronunciation_update_uses_put_with_dict_id(make_server, httpx_mock):

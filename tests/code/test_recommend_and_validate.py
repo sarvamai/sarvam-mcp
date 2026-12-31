@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from sarvam_mcp.code.snippets import _recommend, _validate
 
 # ---- recommend ------------------------------------------------------------
@@ -228,3 +230,61 @@ def test_validate_chat_rejects_n_above_one():
     body = {"model": "sarvam-105b", "messages": [{"role": "user", "content": "hi"}], "n": 2}
     issues = _validate("/v1/chat/completions", body)
     assert any(i["field"] == "n" and i["severity"] == "error" for i in issues)
+
+
+def test_validate_chat_v2_reasoning_is_turned_off_by_none_not_null():
+    body = {"model": "sarvam-105b", "messages": [{"role": "user", "content": "hi"}], "max_tokens": 200}
+    path = "/v2/chat/completions"
+    assert _validate(path, {**body, "reasoning_effort": "none"}) == []
+    fields = {i["field"] for i in _validate(path, {**body, "reasoning_effort": None})}
+    assert fields == {"reasoning_effort", "max_tokens"}
+
+
+def test_validate_chat_v2_knows_open_weight_models():
+    body = {"model": "gemma4", "messages": [{"role": "user", "content": "hi"}]}
+    assert _validate("/v2/chat/completions", body) == []
+    assert [i["field"] for i in _validate("/v2/chat/completions", {**body, "model": "x"})] == ["model"]
+
+
+@pytest.mark.parametrize(
+    ("model", "effort", "fields"),
+    [
+        ("glm5.3", "none", ["reasoning_effort", "max_tokens"]),
+        ("glm5.3-flash", "medium", ["reasoning_effort", "max_tokens"]),
+        ("gemma4", "none", []),
+        ("gemma4", "high", ["max_tokens"]),
+        ("sarvam-105b-conversations", "high", []),
+    ],
+)
+def test_validate_chat_v2_effort_rules_per_model(model, effort, fields):
+    body = {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 100}
+    issues = _validate("/v2/chat/completions", {**body, "model": model, "reasoning_effort": effort})
+    assert [i["field"] for i in issues] == fields
+
+
+def test_validate_chat_v2_does_not_suggest_none_where_it_is_rejected():
+    body = {"model": "glm5.3-flash", "messages": [{"role": "user", "content": "hi"}]}
+    body["reasoning_effort"] = None
+    (issue,) = _validate("/v2/chat/completions", body)
+    assert "'none'" not in str(issue)
+
+
+def test_validate_chat_v2_small_cap_advice_for_glm53_is_enough():
+    body = {"model": "glm5.3", "messages": [{"role": "user", "content": "hi"}], "reasoning_effort": "high"}
+    (issue,) = _validate("/v2/chat/completions", {**body, "max_tokens": 500})
+    assert "16384" in str(issue) and "Omit" not in str(issue)
+
+
+@pytest.mark.parametrize(
+    ("extra", "fields"),
+    [
+        ({}, ["reasoning_effort", "max_tokens"]),
+        ({"reasoning_effort": None, "max_tokens": 16384}, ["reasoning_effort"]),
+        ({"reasoning_effort": "max", "max_tokens": 16384}, ["reasoning_effort"]),
+        ({"reasoning_effort": "high", "max_tokens": 2048}, ["max_tokens"]),
+        ({"reasoning_effort": "high", "max_tokens": 16384}, []),
+    ],
+)
+def test_validate_chat_v2_warns_when_glm53_may_return_nothing(extra, fields):
+    body = {"model": "glm5.3", "messages": [{"role": "user", "content": "hi"}], **extra}
+    assert [i["field"] for i in _validate("/v2/chat/completions", body)] == fields

@@ -13,6 +13,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx
 
@@ -22,6 +23,8 @@ PRONDICT_BASE = "/text-to-speech/pronunciation-dictionary"
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_pronunciation_list",
+        title="List Pronunciation Dictionaries",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "List all pronunciation dictionary IDs owned by the authenticated user. "
@@ -43,6 +46,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_pronunciation_get",
+        title="Get Pronunciation Dictionary",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Retrieve a specific pronunciation dictionary by its ID. "
@@ -67,6 +72,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_pronunciation_create",
+        title="Create Pronunciation Dictionary",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Create a new pronunciation dictionary with word → pronunciation "
@@ -98,12 +105,15 @@ def register(mcp: FastMCP) -> None:
             )
             metrics.merge(call)
         return {
+            "dictionary_id": payload.get("dictionary_id") if isinstance(payload, dict) else None,
             "raw": payload,
             "observability": metrics.to_response_block(),
         }
 
     @mcp.tool(
         name="sarvam_tools_pronunciation_update",
+        title="Update Pronunciation Dictionary",
+        annotations=DESTRUCTIVE,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Update a pronunciation dictionary (PUT /text-to-speech/pronunciation-dictionary). "
@@ -142,6 +152,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_pronunciation_delete",
+        title="Delete Pronunciation Dictionary",
+        annotations=DESTRUCTIVE,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Delete a pronunciation dictionary by its ID."

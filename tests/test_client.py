@@ -40,6 +40,22 @@ async def test_auth_header_is_attached(client, httpx_mock):
     assert metrics.status_code == 200
 
 
+async def test_empty_json_success_body_returns_none(client, httpx_mock):
+    # DELETE /voices/delete/{id} answers 200 with a JSON Content-Type and no body.
+    httpx_mock.add_response(
+        method="DELETE",
+        url="https://api.sarvam.ai/voices/delete/svc-1",
+        status_code=200,
+        content=b"",
+        headers={"content-type": "application/json"},
+    )
+
+    payload, metrics = await client.delete_json("/voices/delete/svc-1")
+
+    assert payload is None
+    assert metrics.status_code == 200
+
+
 async def test_user_agent_reports_package_version(client, httpx_mock):
     # The outbound User-Agent must track the installed package version so
     # Sarvam's server-side telemetry attributes traffic to the right release.
@@ -228,6 +244,33 @@ async def test_transport_error_maps_to_connection_error(client, httpx_mock):
     # The originating httpx error is preserved on the chain.
     assert isinstance(exc_info.value.__cause__, httpx.ConnectError)
     assert len(httpx_mock.get_requests()) == 3
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [500, 502, 503, 504, httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError, httpx.WriteError],
+)
+async def test_generation_is_not_resent_if_it_may_have_been_processed(client, httpx_mock, sleeps, failure):
+    if isinstance(failure, int):
+        httpx_mock.add_response(status_code=failure)
+    else:
+        httpx_mock.add_exception(failure("dropped"))
+    with pytest.raises(SarvamAPIError) as exc_info:
+        await client.generate("/v2/chat/completions", json_body={})
+    assert len(httpx_mock.get_requests()) == 1 and sleeps == []
+    if not isinstance(failure, int):
+        assert "may still have been processed" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("failure", [429, httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout])
+async def test_generation_is_resent_if_it_was_not_processed(client, httpx_mock, sleeps, failure):
+    if isinstance(failure, int):
+        httpx_mock.add_response(status_code=failure)
+    else:
+        httpx_mock.add_exception(failure("not sent"))
+    httpx_mock.add_response(json={"ok": True})
+    payload, _ = await client.generate("/v2/chat/completions", json_body={})
+    assert payload == {"ok": True} and len(httpx_mock.get_requests()) == 2
 
 
 async def test_connection_error_is_a_sarvam_api_error(client, httpx_mock):

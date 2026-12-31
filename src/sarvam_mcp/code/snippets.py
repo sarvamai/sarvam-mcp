@@ -10,8 +10,11 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import LOCAL_READ_ONLY
 from sarvam_mcp.code import _data
 from sarvam_mcp.code._snippets import SNIPPETS
+from sarvam_mcp.tools._chat_models import CANNOT_DISABLE_THINKING
+from sarvam_mcp.tools._common import ChatModel
 
 SnippetApi = Literal[
     "stt", "tts", "translate", "llm", "chat_v2", "responses", "decisions", "embeddings",
@@ -22,12 +25,14 @@ SnippetLanguage = Literal["python", "python-sdk", "javascript", "typescript", "c
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_code_snippet",
+        title="Get Code Snippet",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "Return a copy-paste-ready code snippet for calling a Sarvam API. The agent "
             "should use this as the starting point when adding Sarvam to an existing "
-            "codebase. APIs: stt, tts, translate, llm (/v1 chat, sarvam-105b), chat_v2 "
-            "(/v2 chat, open-weight models), responses, decisions (Sarvam Prism), embeddings. "
+            "codebase. APIs: stt, tts, translate, llm (chat with sarvam-105b), chat_v2 "
+            "(chat with open-weight models), responses, decisions (Sarvam Prism), embeddings. "
             "Languages: python (raw HTTP), python-sdk (official `sarvamai` SDK), javascript, "
             "typescript, curl — not every pair exists; a miss lists what does. Snippets "
             "assume `SARVAM_API_KEY` is set in the env."
@@ -62,6 +67,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_recommend_model",
+        title="Recommend Model",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "Given a plain-English description of what the dev wants to "
@@ -81,6 +88,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_code_validate_request",
+        title="Validate API Request",
+        annotations=LOCAL_READ_ONLY,
         description=(
             "Build-time tool — helps write code that uses Sarvam. For runtime actions, use sarvam_tools_* instead.\n\n"
             "Validate a draft Sarvam API request body against the canonical "
@@ -99,6 +108,7 @@ def register(mcp: FastMCP) -> None:
             "/transliterate",
             "/text-lid",
             "/text-analytics",
+            "/v2/chat/completions",
             "/v1/chat/completions",
         ] = Field(description="The Sarvam endpoint."),
         body: dict[str, Any] = Field(
@@ -279,7 +289,7 @@ def _recommend(task: str) -> dict[str, Any]:
     if re.search(r"\b(voice ?agent|voice ?bot|calling agent|ivr)\b", t):
         return _result(
             model="sarvam-105b-conversations",
-            endpoint="/v1/chat/completions",
+            endpoint="/v2/chat/completions",
             why=(
                 "A voice agent needs three models: Saaras v4 realtime STT → "
                 "sarvam-105b-conversations (post-trained for live dialogue, reasoning off, 32K "
@@ -293,7 +303,7 @@ def _recommend(task: str) -> dict[str, Any]:
                     "stt": {"model": "saaras:v4", "endpoint": "wss /speech-to-text-realtime/ws"},
                     "llm": {
                         "model": "sarvam-105b-conversations",
-                        "alternative": "sarvam-105b with reasoning_effort='none' on /v2/chat/completions",
+                        "alternative": "sarvam-105b with reasoning_effort='none'",
                     },
                     "tts": {"model": "bulbul:v4-flash", "endpoint": "wss /text-to-speech/ws"},
                 },
@@ -312,7 +322,7 @@ def _recommend(task: str) -> dict[str, Any]:
     if re.search(r"\b(real.?time (dialogue|chat)|chatbot|conversational)\b", t):
         return _result(
             model="sarvam-105b-conversations",
-            endpoint="/v1/chat/completions",
+            endpoint="/v2/chat/completions",
             why=(
                 "sarvam-105b-conversations — post-trained for real-time dialogue "
                 "and voice agents, more natural/colloquial Indic replies, 32K "
@@ -327,8 +337,7 @@ def _recommend(task: str) -> dict[str, Any]:
             model="embeddinggemma-2",
             endpoint="/v2/embeddings",
             why=(
-                "EmbeddingGemma 2 — 768-dim text embeddings for search and RAG. Provisioned "
-                "Throughput: contact Sarvam support to enable it for your organisation first."
+                "EmbeddingGemma 2 — 768-dim text embeddings for search and RAG."
             ),
             language_code=detected_lang,
             snippet_key=("embeddings", "python"),
@@ -337,7 +346,7 @@ def _recommend(task: str) -> dict[str, Any]:
     if re.search(r"\b(chat|llm|agent|generate text|reply|conversation|reasoning|reasoning agent)\b", t):
         return _result(
             model="sarvam-105b",
-            endpoint="/v1/chat/completions",
+            endpoint="/v2/chat/completions",
             why=(
                 "Sarvam-105B — flagship model, best reasoning + tool use across "
                 "Indic languages, 128K context. For a low-latency voice/chat-agent "
@@ -347,7 +356,7 @@ def _recommend(task: str) -> dict[str, Any]:
             snippet_key=("llm", "python"),
             extras={
                 "open_weight_alternatives": (
-                    "glm5.3, glm5.3-flash, gemma4 and deepseekv4.1-flash-1017 are serverless on "
+                    "glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1214 and qwen38-27b are serverless on "
                     "/v2/chat/completions and /v2/responses — sarvam_code_snippet('chat_v2')."
                 ),
             },
@@ -453,6 +462,8 @@ def _result(
 
 _VALID_TTS_MODELS = {"bulbul:v3", "bulbul:v4-flash"}
 _VALID_LLM_MODELS = {"sarvam-105b", "sarvam-105b-conversations"}
+_VALID_V2_CHAT_MODELS = frozenset(ChatModel.__args__)  # type: ignore[attr-defined]
+_REASONING_OFF_BY_DEFAULT = {"sarvam-105b-conversations", "gemma4"}
 _VALID_TRANSLATE_MODELS = {"mayura:v1", "sarvam-translate:v1"}
 _VALID_STT_MODELS = {"saaras:v4", "saaras:v3"}
 _VALID_STT_MODES = {"transcribe", "translate", "verbatim", "translit", "codemix"}
@@ -567,34 +578,75 @@ def _validate(endpoint: str, body: dict[str, Any]) -> list[dict[str, Any]]:
                     "Shorten the input, or switch model if you need the higher limit.",
                 ))
 
-    elif endpoint == "/v1/chat/completions":
+    elif endpoint in ("/v1/chat/completions", "/v2/chat/completions"):
+        v2 = endpoint.startswith("/v2")
+        valid_models = _VALID_V2_CHAT_MODELS if v2 else _VALID_LLM_MODELS
         if not body.get("messages"):
             issues.append(_err("messages", "Required."))
         model = body.get("model", "sarvam-105b")
-        if model not in _VALID_LLM_MODELS:
+        if model not in valid_models:
             issues.append(_err("model", f"'{model}' invalid.",
-                               f"Valid: {sorted(_VALID_LLM_MODELS)}"))
+                               f"Valid: {sorted(valid_models)}"))
         t = body.get("temperature")
         if t is not None and not (0.0 <= t <= 2.0):
             issues.append(_err("temperature", "Must be between 0.0 and 2.0."))
+        # /v2 turns reasoning off with "none" and ignores null; /v1 is the other way round.
+        effort = body.get("reasoning_effort")
+        if v2:
+            always_thinks = model in CANNOT_DISABLE_THINKING
+            off_hint = "" if always_thinks else " Or send reasoning_effort: 'none' to turn it off."
+            reasoning_off = not always_thinks and (
+                effort == "none" or (model in _REASONING_OFF_BY_DEFAULT and not effort)
+            )
+            if always_thinks and effort in ("none", "medium"):
+                issues.append(_err(
+                    "reasoning_effort", f"{model} does not accept '{effort}'.",
+                    "Use another level (low, high or max), or drop the field.",
+                ))
+            if (
+                "reasoning_effort" in body
+                and effort is None
+                and not reasoning_off
+                and model != "glm5.3"  # has its own warning below
+            ):
+                issues.append(_warn(
+                    "reasoning_effort",
+                    "null leaves the model's default reasoning on.",
+                    "Drop the field." + off_hint,
+                ))
+        else:
+            off_hint = " Or send reasoning_effort: null to turn it off on /v1."
+            reasoning_off = "reasoning_effort" in body and effort is None
         max_tokens = body.get("max_tokens")
-        # v1 turns reasoning off with an explicit null; sarvam-105b-conversations never reasons.
-        reasoning_off = "reasoning_effort" in body and body["reasoning_effort"] is None
         if (
             isinstance(max_tokens, int)
             and max_tokens < 1024
             and not reasoning_off
-            and model != "sarvam-105b-conversations"
+            and model != "sarvam-105b-conversations"  # never reasons, whatever the level
         ):
             issues.append(_warn(
                 "max_tokens",
-                f"sarvam-105b reasons by default and reasoning tokens count against "
-                f"max_tokens — {max_tokens} can be consumed entirely by hidden reasoning "
-                "(the docs show 199 of 200 tokens going to reasoning), returning empty "
-                "content with finish_reason='length'.",
-                "Omit max_tokens (default 2048), raise it to 1024+, or send "
-                "reasoning_effort: null to turn reasoning off on /v1.",
+                f"{model} will reason here and reasoning tokens count against "
+                f"max_tokens — {max_tokens} can be consumed entirely by hidden reasoning, "
+                "returning empty content with finish_reason='length'.",
+                "Send max_tokens: 16384." if v2 and model == "glm5.3"
+                else "Omit max_tokens or raise it to 1024+." + off_hint,
             ))
+        if v2 and model == "glm5.3":
+            if effort in (None, "max"):
+                issues.append(_warn(
+                    "reasoning_effort",
+                    "glm5.3 runs at effort max unless told otherwise, which can use even 16384 "
+                    "tokens on reasoning and return empty content.",
+                    "Send reasoning_effort: 'high' or 'low'.",
+                ))
+            if max_tokens is None or (isinstance(max_tokens, int) and 1024 <= max_tokens <= 2048):
+                issues.append(_warn(
+                    "max_tokens",
+                    "2048 tokens (also glm5.3's default) can all go on reasoning, returning empty "
+                    "content.",
+                    "Send max_tokens: 16384.",
+                ))
         n = body.get("n")
         if isinstance(n, int) and n > 1:
             issues.append(_err("n", "n must be 1; n > 1 returns 400.", "Drop `n` or set it to 1."))

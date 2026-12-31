@@ -7,6 +7,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx
 
@@ -19,6 +20,8 @@ QuestionType = Literal["boolean", "enum", "short answer", "long answer", "number
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_identify_language",
+        title="Identify Language",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Detect the language and script of input text. Returns BCP-47 "
@@ -43,6 +46,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_text_analytics",
+        title="Text Analytics (Retired)",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "PERMANENTLY REMOVED: Sarvam retired the old analytics/parse API family "

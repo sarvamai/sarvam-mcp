@@ -17,6 +17,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import DESTRUCTIVE
 from sarvam_mcp.http.errors import SarvamAPIError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, ready_ctx
@@ -29,6 +30,8 @@ MAX_STRINGS = 500
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_localize",
+        title="Localize String File",
+        annotations=DESTRUCTIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Translate a JSON or `key=value` string-table file into another "

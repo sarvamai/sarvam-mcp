@@ -18,6 +18,7 @@ import httpx
 from fastmcp import Context, FastMCP
 from packaging.version import Version
 
+from sarvam_mcp._annotations import DESTRUCTIVE
 from sarvam_mcp.tools._common import server_ctx
 
 logger = logging.getLogger("sarvam_mcp.update")
@@ -102,7 +103,7 @@ def _upgrade_pip() -> tuple[bool, str]:
 def register(mcp: FastMCP) -> None:
     """Register the upgrade tool."""
 
-    @mcp.tool()
+    @mcp.tool(title="Upgrade Sarvam MCP Server", annotations=DESTRUCTIVE)
     async def sarvam_tools_upgrade(
         ctx: Context,
         confirm_upgrade: bool = False,

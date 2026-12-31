@@ -6,9 +6,6 @@ A stateless alternative to chat completions. Each call stands alone:
 ``tools`` use the FLAT shape (type, name, description, parameters), not the
 nested chat-completions shape. ``n``, ``seed`` are ignored; the open-weight models
 reject ``stop`` and ``n``.
-
-Provisioned Throughput models (``deepseekv4-pro``, ``kimi-k3.1-pro``) are
-enabled per organisation — contact Sarvam support to get access.
 """
 
 from __future__ import annotations
@@ -18,16 +15,14 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
-from sarvam_mcp.http.errors import SarvamAPIError
+from sarvam_mcp._annotations import READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._chat_models import (
     NO_LOGPROBS_RESPONSES,
     RESPONSES_EFFORTS,
     V2ChatModel,
     check_v2_sampling,
-    is_provisioned,
-    provisioned_access_error,
-    provisioned_note,
+    fill_glm53_defaults,
 )
 from sarvam_mcp.tools._common import ready_ctx
 
@@ -70,8 +65,8 @@ def _validate(
         if allowed is not None and reasoning_effort not in allowed:
             raise ValueError(
                 f"{model} accepts reasoning effort {sorted(allowed)} on the Responses API "
-                f"(got {reasoning_effort!r}). glm5.3/glm5.3-flash reject the literal 'max'; omit "
-                "the field to get their default."
+                f"(got {reasoning_effort!r}). The literal 'max' is a 400 on glm5.3 and "
+                "glm5.3-flash; use 'high'."
             )
     check_v2_sampling(model, top_k=top_k, api="responses")
     if (top_logprobs is not None or include) and model in NO_LOGPROBS_RESPONSES:
@@ -81,19 +76,21 @@ def _validate(
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_responses_create",
+        title="Create Model Response",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Create a model response with the stateless Responses API (POST /v2/responses). "
             "`input` is a string or a list of input items; replay the whole conversation every call. "
             "Models: sarvam-105b, glm5.3, glm5.3-flash, gemma4, deepseekv4.1-flash-1017, "
-            "deepseekv4.1-flash-1017-interactive, sarvam-105b-conversations, qwen38-27b (serverless) and "
-            "deepseekv4-pro, kimi-k3.1-pro (PROVISIONED THROUGHPUT — enabled per "
-            "organisation; contact Sarvam support, support@sarvam.ai, with the model and expected "
-            "volume). Set `max_output_tokens` — there is no default cap.\n\n"
+            "deepseekv4.1-flash-1017-interactive, deepseekv4.1-flash-1214, sarvam-105b-conversations, "
+            "qwen38-27b. "
+            "Set `max_output_tokens` — there is no default cap (glm5.3 gets 16384 and effort high "
+            "unless you set them).\n\n"
             "Reasoning effort per model: glm5.3 / glm5.3-flash / gemma4 low|high only (the literal "
-            "'max' is a 400; omit it for the default); deepseek* low|high|max|none; kimi-k3.1-pro "
-            "low|medium|high|max. Logprobs: send `top_logprobs` together with "
-            "include=['message.output_text.logprobs'] (not on glm5.3, gemma4, kimi-k3.1-pro)."
+            "'max' is a 400); deepseek* low|high|max|none (medium runs as high). "
+            "Logprobs: send `top_logprobs` together with "
+            "include=['message.output_text.logprobs'] (not on glm5.3, gemma4)."
         ),
     )
     async def sarvam_responses_create(
@@ -109,8 +106,7 @@ def register(mcp: FastMCP) -> None:
         top_k: int | None = Field(
             default=None, ge=-1,
             description=(
-                "400 on glm5.3, kimi-k3.1-pro, qwen38-27b and deepseekv4.1-flash-1017 "
-                "(the -interactive variant accepts it)."
+                "400 on glm5.3 and qwen38-27b."
             ),
         ),
         frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0),
@@ -150,9 +146,10 @@ def register(mcp: FastMCP) -> None:
             tools=tools,
             tool_choice=tool_choice,
         )
-        if is_provisioned(model):
-            await ctx.info(provisioned_note(model))
 
+        reasoning_effort, max_output_tokens = fill_glm53_defaults(
+            model, reasoning_effort, max_output_tokens
+        )
         body: dict[str, Any] = {"model": model, "input": input}
         for key, val in (
             ("instructions", instructions),
@@ -181,13 +178,7 @@ def register(mcp: FastMCP) -> None:
             body["reasoning"] = reasoning
 
         with measure_tool() as metrics:
-            try:
-                payload, call = await sc.client.post_json(RESPONSES_PATH, json_body=body)
-            except SarvamAPIError as exc:
-                better = provisioned_access_error(exc, model)
-                if better is not None:
-                    raise better from exc
-                raise
+            payload, call = await sc.client.generate(RESPONSES_PATH, json_body=body)
             metrics.merge(call)
 
         resp = payload if isinstance(payload, dict) else {}
@@ -202,6 +193,11 @@ def register(mcp: FastMCP) -> None:
             "id": resp.get("id"),
             "observability": metrics.to_response_block(),
         }
-        if max_output_tokens is None:
+        if resp.get("status") == "incomplete" and not result["output_text"]:
+            result["warning"] = (
+                "The reply stopped before any visible text (see incomplete_details). If "
+                "max_output_tokens was reached, raise it or pass a lower reasoning_effort."
+            )
+        elif max_output_tokens is None:
             result["warning"] = "max_output_tokens was not set: Responses has no default cap."
         return result

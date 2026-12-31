@@ -203,9 +203,6 @@ MSG = [{"role": "user", "content": "hi"}]
 @pytest.mark.parametrize(
     ("args", "match"),
     [
-        ({"model": "kimi-k3.1-pro", "seed": 7}, "seed is not supported"),
-        ({"model": "kimi-k3.1-pro", "top_k": 20}, "top_k is not supported"),
-        ({"model": "kimi-k3.1-pro", "extra_body": {"min_p": 0.1}}, "min_p is not supported"),
         ({"model": "glm5.3", "top_k": 20}, "top_k is not supported"),
         (
             {"model": "qwen38-27b", "messages": [{"role": "developer", "content": "be brief"}, *MSG]},
@@ -223,7 +220,7 @@ async def test_chat_v2_rejects_documented_400s(make_server, args, match):
 
 
 @pytest.mark.parametrize(
-    "model", ["kimi-k3.1-pro", "qwen38-27b", "deepseekv4.1-flash-1017", "glm5.3"]
+    "model", ["qwen38-27b", "glm5.3"]
 )
 async def test_responses_rejects_top_k(make_server, model):
     from sarvam_mcp.tools import responses
@@ -234,7 +231,8 @@ async def test_responses_rejects_top_k(make_server, model):
         )
 
 
-async def test_responses_allows_top_k_on_interactive_deepseek(make_server, httpx_mock):
+@pytest.mark.parametrize("model", ["deepseekv4.1-flash-1017", "deepseekv4.1-flash-1214"])
+async def test_responses_allows_top_k_on_deepseek(make_server, httpx_mock, model):
     from sarvam_mcp.tools import responses
 
     httpx_mock.add_response(
@@ -245,7 +243,7 @@ async def test_responses_allows_top_k_on_interactive_deepseek(make_server, httpx
         make_server(responses),
         "sarvam_tools_responses_create",
         input="hi",
-        model="deepseekv4.1-flash-1017-interactive",
+        model=model,
         top_k=5,
     )
     assert json.loads(httpx_mock.get_requests()[0].content)["top_k"] == 5
@@ -254,9 +252,9 @@ async def test_responses_allows_top_k_on_interactive_deepseek(make_server, httpx
 async def test_llm_complete_v2_route_applies_same_rules(make_server):
     from sarvam_mcp.tools import llm
 
-    with pytest.raises(ToolError, match="seed is not supported"):
+    with pytest.raises(ToolError, match="top_k is not supported"):
         await call_tool(
-            make_server(llm), "sarvam_tools_llm_complete", messages=MSG, model="kimi-k3.1-pro", seed=1
+            make_server(llm), "sarvam_tools_llm_complete", messages=MSG, model="glm5.3", top_k=1
         )
 
 

@@ -12,6 +12,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import (
     LanguageCode,
@@ -30,6 +31,8 @@ from sarvam_mcp.workflows._helpers import (
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_dub",
+        title="Dub Audio",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Dub a short Indic audio clip into another Indic language. Pipeline: "

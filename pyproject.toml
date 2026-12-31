@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sarvam-mcp"
-version = "0.3.2"
+version = "0.4.0"
 description = "Official Sarvam AI MCP server — STT, TTS, Dictate, voice cloning, translation, LLMs, Document AI, dubbing"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
-    "fastmcp>=0.4.0",
+    "fastmcp>=3.0.2",
     "httpx>=0.27.0",
     "websockets>=12.0",
     "pydantic>=2.6",

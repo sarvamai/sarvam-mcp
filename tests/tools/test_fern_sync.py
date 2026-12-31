@@ -70,7 +70,7 @@ async def test_stt_accepts_documented_non_pcm_codec(make_server, httpx_mock):
 async def test_llm_omits_temperature_and_top_p_unless_set(make_server, httpx_mock):
     for _ in range(2):
         httpx_mock.add_response(
-            url="https://api.sarvam.ai/v1/chat/completions",
+            url="https://api.sarvam.ai/v2/chat/completions",
             json={"choices": [{"message": {"content": "x"}, "finish_reason": "stop"}]},
         )
     await call_tool(
@@ -87,9 +87,9 @@ async def test_llm_omits_temperature_and_top_p_unless_set(make_server, httpx_moc
     assert json.loads(httpx_mock.get_requests()[1].content)["temperature"] == 0.3
 
 
-async def test_reasoning_none_sends_null_on_v1(make_server, httpx_mock):
+async def test_reasoning_none_is_sent_as_is(make_server, httpx_mock):
     httpx_mock.add_response(
-        url="https://api.sarvam.ai/v1/chat/completions",
+        url="https://api.sarvam.ai/v2/chat/completions",
         json={"choices": [{"message": {"content": "x"}, "finish_reason": "stop"}]},
     )
     await call_tool(
@@ -99,13 +99,13 @@ async def test_reasoning_none_sends_null_on_v1(make_server, httpx_mock):
         reasoning_effort="none",
     )
     body = json.loads(httpx_mock.get_requests()[0].content)
-    assert "reasoning_effort" in body and body["reasoning_effort"] is None
+    assert body["reasoning_effort"] == "none"  # null would leave reasoning on
 
 
 async def test_conversations_model_level_is_accepted_but_warned(make_server, httpx_mock):
     # Docs: sarvam-105b-conversations runs with reasoning off only; a level is accepted but ignored.
     httpx_mock.add_response(
-        url="https://api.sarvam.ai/v1/chat/completions",
+        url="https://api.sarvam.ai/v2/chat/completions",
         json={"choices": [{"message": {"content": "x"}, "finish_reason": "stop"}]},
     )
     out = await call_tool(

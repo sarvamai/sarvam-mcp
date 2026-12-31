@@ -19,6 +19,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp._annotations import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import ready_ctx, resolve_file_input
 from sarvam_mcp.tools.stt import _guess_audio_mime
@@ -114,6 +115,8 @@ def _form_parts(
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name="sarvam_tools_dictate_clip",
+        title="Dictate Short Clip",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Dictate a short clip (≤30 s, ≤10 MB) into clean, formatted text with POST /v2/dictate. "
@@ -224,6 +227,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_dictate_job_submit",
+        title="Submit Dictate Job",
+        annotations=ADDITIVE,
         description=(
             "Runtime tool — calls Sarvam API now. For code-writing help, use sarvam_code_* tools.\n\n"
             "Start an asynchronous Dictate job (POST /v2/dictate/jobs) for recordings up to 1 hour. "
@@ -326,6 +331,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_dictate_job_delete",
+        title="Delete Dictate Job",
+        annotations=DESTRUCTIVE,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Delete a Dictate job and its stored result (DELETE /v2/dictate/jobs/{job_id}). "
@@ -350,6 +357,8 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(
         name="sarvam_tools_dictate_job_status",
+        title="Check Dictate Job",
+        annotations=READ_ONLY,
         description=(
             "Runtime tool — calls Sarvam API now.\n\n"
             "Poll GET /v2/dictate/jobs/{job_id}. job_state: Accepted, Pending, Running, "
