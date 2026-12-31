@@ -17,7 +17,7 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
-from sarvam_mcp.http.errors import SarvamAPIError
+from sarvam_mcp.http.errors import SarvamAPIError, SarvamContractError
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import LanguageCode, ready_ctx
 from sarvam_mcp.workflows._helpers import translate_text
@@ -184,6 +184,11 @@ def register(mcp: FastMCP) -> None:
                     "requests_per_minute set (e.g. 60 on Pay-as-you-go)."
                 ),
             }
+            if isinstance(failure, SarvamContractError):
+                partial["next_steps"] = (
+                    "Check the /translate response format before retrying. "
+                    "Untranslated strings remain in the source language."
+                )
         return {
             "source_path": str(src),
             "output_path": str(out_path),

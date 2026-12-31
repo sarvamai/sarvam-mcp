@@ -56,3 +56,7 @@ class SarvamConnectionError(SarvamAPIError):
     """Network-level failure (DNS, connection refused, timeout) — the request
     never produced an HTTP response, even after retries. ``status_code`` is
     ``None`` since no response was received."""
+
+
+class SarvamContractError(SarvamAPIError):
+    """A successful HTTP response did not match the expected API schema."""
