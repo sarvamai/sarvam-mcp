@@ -14,6 +14,7 @@ from typing import Any
 
 from sarvam_mcp._registry import ServerContext
 from sarvam_mcp.audio import StoredAudio
+from sarvam_mcp.http.contracts import post_translation
 from sarvam_mcp.observability import CallMetrics, ToolMetrics
 from sarvam_mcp.tools._common import SarvamLLM, resolve_tts_speaker
 
@@ -76,10 +77,8 @@ async def translate_text(
     }
     if model == "mayura:v1":
         body_req["mode"] = mode
-    body, call = await sc.client.post_json("/translate", json_body=body_req)
-    if metrics is not None:
-        metrics.merge(call)
-    return body.get("translated_text", "")
+    response = await post_translation(sc.client, body_req, metrics)
+    return response.translated_text
 
 
 async def tts_synthesize(

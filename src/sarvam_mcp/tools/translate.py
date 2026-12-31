@@ -7,6 +7,7 @@ from typing import Any, Literal
 from fastmcp import Context, FastMCP
 from pydantic import Field
 
+from sarvam_mcp.http.contracts import post_translation
 from sarvam_mcp.observability import measure_tool
 from sarvam_mcp.tools._common import (
     LanguageCode,
@@ -16,8 +17,6 @@ from sarvam_mcp.tools._common import (
     TranslateMode,
     ready_ctx,
 )
-
-TRANSLATE_PATH = "/translate"
 
 # Picks Mayura (11 langs, modes) vs Sarvam-Translate v1 (23 langs, formal only).
 TranslateModel = Literal["mayura:v1", "sarvam-translate:v1"]
@@ -93,11 +92,10 @@ def register(mcp: FastMCP) -> None:
             body["speaker_gender"] = speaker_gender
 
         with measure_tool() as metrics:
-            payload, call = await sc.client.post_json(TRANSLATE_PATH, json_body=body)
-            metrics.merge(call)
+            response = await post_translation(sc.client, body, metrics)
 
         return {
-            "translated_text": payload.get("translated_text", ""),
-            "source_language_code": payload.get("source_language_code"),
+            "translated_text": response.translated_text,
+            "source_language_code": response.source_language_code,
             "observability": metrics.to_response_block(),
         }
