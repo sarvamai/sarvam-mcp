@@ -1016,8 +1016,8 @@ PRICING: dict[str, dict[str, Any]] = {
 PRICING_DISCLAIMER = (
     "Prices are in INR, exclude GST, and mirror docs.sarvam.ai/api/getting-started/pricing "
     "as of 2026-12-02. Introductory pricing on sarvam-105b, sarvam-105b-conversations, "
-    "deepseekv4.1-flash-1017 and deepseekv4.1-flash-1214 runs through the end of 2026. Credits never expire; new verified "
-    "users receive INR 100 of free credits. Exhausted credits return HTTP 402 "
+    "deepseekv4.1-flash-1017 and deepseekv4.1-flash-1214 runs through the end of 2026. Credits never expire. "
+    "Exhausted credits return HTTP 402 "
     "(insufficient_quota_error), which is separate from 429. Confirm live rates at "
     "https://indus.sarvam.ai/billing before quoting production numbers."
 )
