@@ -86,6 +86,10 @@ def register(mcp: FastMCP) -> None:
         source_language_code = _doc_lang(source_language_code)
         target_language_codes = [_doc_lang(c) for c in target_language_codes]
         if language_specific_guidelines:
+            normalized = {_doc_lang(k): v for k, v in language_specific_guidelines.items()}
+            if len(normalized) != len(language_specific_guidelines):
+                raise ValueError("Use only one of od-IN and or-IN for Odia guidelines.")
+            language_specific_guidelines = normalized
             stray = set(language_specific_guidelines) - set(target_language_codes)
             if stray:
                 raise ValueError(
