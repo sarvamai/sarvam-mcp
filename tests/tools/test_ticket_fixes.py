@@ -133,7 +133,7 @@ def test_save_key_creates_private_file_and_dir(tmp_path, monkeypatch):
     assert "api_key = sk_abcdefghijklmnopqrstuvwx" in path.read_text()
     auth._save_key("sk_zzzzzzzzzzzzzzzzzzzzzzzz")  # rotation keeps mode
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert not path.with_suffix(".tmp").exists()
+    assert [p.name for p in path.parent.iterdir()] == ["credentials"]  # no temp files left
 
 
 # ---- #125 localize top-level JSON string ----------------------------------

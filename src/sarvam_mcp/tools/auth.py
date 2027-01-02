@@ -7,8 +7,10 @@ future sessions.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -104,18 +106,23 @@ def _save_key(api_key: str) -> None:
     for line in preserved:
         body += f"{line}\n"
 
-    tmp = CREDENTIALS_PATH.with_suffix(".tmp")
-    if sys.platform == "win32":
-        tmp.write_text(body)
-        _restrict_permissions(tmp)
-    else:
-        # Create the file 0o600 from the start so the key is never readable
-        # by other users, even briefly (#86).
-        tmp.unlink(missing_ok=True)
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # mkstemp creates a uniquely named file, 0o600 from the start, so the key is
+    # never readable by other users, even briefly (#86), and another process
+    # saving a key can't collide with this one. Windows ignores the mode, so
+    # restrict the file while it is still empty. Keep it open throughout:
+    # reopening by name could write the key to a different file.
+    fd, tmp_name = tempfile.mkstemp(dir=CREDENTIALS_PATH.parent, prefix=".credentials-", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
         with os.fdopen(fd, "w") as fh:
+            if sys.platform == "win32":
+                _restrict_permissions(tmp)
             fh.write(body)
-    tmp.replace(CREDENTIALS_PATH)
+        tmp.replace(CREDENTIALS_PATH)
+    except BaseException:
+        with contextlib.suppress(OSError):  # don't hide the original error
+            tmp.unlink()
+        raise
 
 
 def _restrict_permissions(path: Path) -> None:
