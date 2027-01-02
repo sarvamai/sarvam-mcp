@@ -311,7 +311,7 @@ def register(mcp: FastMCP) -> None:
                 with path.open("rb") as fh:
                     blob_metrics = await sc.client.put_blob(
                         presigned_url,
-                        fh.read(),
+                        fh,  # streamed; fh.read() would load the whole audio
                         content_type=_guess_audio_mime(path),
                         extra_headers=extra_headers,
                     )
