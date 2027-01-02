@@ -283,6 +283,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "timestamp_granularity": "str (optional) — word (saaras:v4 only, not mode=translate) | segment. Adds `words` / `segments`",
             "with_timestamps":   "bool — legacy segment timestamps, will be deprecated soon; use timestamp_granularity",
             "keyterms":          "JSON list, saaras:v4 only, up to 50 terms of 64 chars",
+            "language_hints":    "JSON list of BCP-47 codes, saaras:v4 with auto-detect only — a hint, not a filter",
             "input_audio_codec": "str (optional) — pcm_s16le | pcm_l16 | pcm_raw (required for PCM files, 16kHz only)",
         },
         "response": {
@@ -290,6 +291,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "language_code":        "str — detected if input was 'unknown'",
             "request_id":           "str",
             "language_probability": "float — confidence of detected language (when language_code is unknown)",
+            "hint_applied":         "bool — whether language_hints changed the transcript language; absent when no hints were sent",
             "words":                "list[{text, start, end}] — timestamp_granularity=word; start/end null if a word couldn't be timed",
             "segments":             "list[{text, start, end}] — timestamp_granularity=segment",
             "timestamps":           "{words, start_time_seconds, end_time_seconds} | null — legacy parallel lists of chunks (with_timestamps=true)",
@@ -312,7 +314,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "request_body": {
             "job_parameters": (
                 "object, required — {model, mode, language_code, timestamp_granularity, "
-                "with_timestamps (legacy), with_diarization, num_speakers, input_audio_codec, keyterms}"
+                "with_timestamps (legacy), with_diarization, num_speakers, input_audio_codec, keyterms, language_hints}"
             ),
             "callback": "object (optional) — {url, auth_token} webhook, notified on completion",
         },
@@ -343,7 +345,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
         "model": "saaras:v4 (default, recommended), saaras:v3-realtime (legacy)",
         "content_type": "websocket",
         "request_body": {
-            "query":       "language_code (required; auto to detect; Odia is or-IN), model (saaras:v4 default), mode, stream_type fast|balanced (default)|simulated, encoding linear16 (default)|linear32|mulaw|alaw, sample_rate 16000 (default)|8000, keyterms (v4), prompt, endpointing vad (default)|manual, return_timestamps, threshold (0.3), prefix_padding_ms (300), silence_duration_ms (1000), min_speech_duration_ms (250)",
+            "query":       "language_code (required; auto to detect; Odia is or-IN), model (saaras:v4 default), mode, stream_type fast|balanced (default)|simulated, encoding linear16 (default)|linear32|mulaw|alaw, sample_rate 16000 (default)|8000, keyterms (v4), language_hints (v4, auto only; JSON array string), prompt, endpointing vad (default)|manual, return_timestamps, threshold (0.3), prefix_padding_ms (300), silence_duration_ms (1000), min_speech_duration_ms (250)",
             "audio_input": "base64 linear16 PCM",
             "flush":       "finalize buffered audio",
             "end":         "close the session",
@@ -352,7 +354,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
             "transcript.partial": "interim text",
             "transcript.final":   "final text for the utterance",
         },
-        "notes": "Mono only; sample_rate 8000 or 16000 (anything else closes with 4000). Odia is or-IN here (od-IN is rejected). keyterms require saaras:v4. Events: session.begin, vad.speech_start/end, transcript.partial/final, session.end.",
+        "notes": "Mono only; sample_rate 8000 or 16000 (anything else closes with 4000). Odia is or-IN here (od-IN is rejected). keyterms require saaras:v4. language_hints need saaras:v4 with language_code=auto; each final then carries hint_applied. Events: session.begin, vad.speech_start/end, transcript.partial/final, session.end.",
     },
     "/translate": {
         "method": "POST",
