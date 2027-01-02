@@ -107,7 +107,7 @@ def _get_install_id() -> str:
     path = Path("~/.sarvam/install_id").expanduser()
     try:
         if path.exists():
-            stored = path.read_text().strip()
+            stored = path.read_text(encoding="utf-8").strip()
             if stored:
                 return stored
     except OSError:
@@ -116,7 +116,7 @@ def _get_install_id() -> str:
     new_id = uuid.uuid4().hex
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new_id + "\n")
+        path.write_text(new_id + "\n", encoding="utf-8")
     except OSError:
         pass
     return new_id
