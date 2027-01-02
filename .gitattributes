@@ -1,0 +1,4 @@
+upstream/openapi.json linguist-generated=true
+upstream/asyncapi.json linguist-generated=true
+# Byte-exact on Windows too: SOURCES.json holds their checksums.
+upstream/*.json text eol=lf

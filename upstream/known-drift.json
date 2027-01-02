@@ -1,0 +1,76 @@
+{
+  "differences": [
+    {
+      "enum": "_common.ChatModel",
+      "only_in_spec": ["deepseekv4.1-flash-1214"],
+      "reason": "Added by pull requests #172 and #174."
+    },
+    {
+      "enum": "_chat_models.V2ChatModel",
+      "only_in_spec": ["deepseekv4.1-flash-1214"],
+      "reason": "Added by pull requests #172 and #174."
+    },
+    {
+      "enum": "_common.LanguageCode",
+      "only_in_code": ["auto"],
+      "reason": "On purpose: one enum serves both STT (unknown) and Translate (auto)."
+    },
+    {
+      "enum": "dubbing.ExportOption",
+      "only_in_code": ["audio_vocals", "vtt"],
+      "reason": "The spec's own description lists both values, its enum does not."
+    },
+    {
+      "enum": "code._data.SPEAKERS_BY_MODEL",
+      "only_in_spec": [
+        "anagha_ml_companion",
+        "arun_ta_customer",
+        "ashis_or_customer",
+        "barsha_or_stories",
+        "bindu_te_customer",
+        "charan_te_companion",
+        "chiranjeevi_te_stories",
+        "darshan_kn_customer",
+        "debasish_or_narration",
+        "hamsa_kn_narration",
+        "harika_te_stories_dramatic",
+        "ilango_ta_customer",
+        "ipsita_or_customer",
+        "jyotirmayee_or_edtech",
+        "lavanya_te_narration",
+        "manas_or_customer",
+        "manjunath_kn_ivr",
+        "meenakshi_ta_narration",
+        "midhun_ml_companion",
+        "mounika_te_narration",
+        "nila_ta_customer",
+        "nimisha_ml_companion",
+        "niranjan_or_companion",
+        "prajwal_kn_narration",
+        "prasanta_or_documentary",
+        "rashmita_or_companion",
+        "raviteja_te_narration",
+        "sahana_kn_customer",
+        "senthil_ta_documentary",
+        "snigdha_or_customer",
+        "soumya_or_stories",
+        "spoorthi_kn_customer",
+        "sravani_te_companion",
+        "sreejith_ml_customer",
+        "srinath_te_customer",
+        "subhashree_or_customer",
+        "thenmozhi_ta_customer",
+        "venkat_te_narration",
+        "yashas_kn_sales"
+      ],
+      "reason": "Added by pull request #183."
+    }
+  ],
+  "not_in_spec": {
+    "embeddings.EmbeddingTask": "The spec has no enum for the embedding task.",
+    "language.QuestionType": "The spec has no enum for the question type.",
+    "llm.ChatRole": "The spec has no enum for the role of a chat message.",
+    "prism.PrismModel": "The spec has no enum for the Prism models.",
+    "prism.QuestionKind": "The spec has no enum for the kind of Prism question."
+  }
+}
