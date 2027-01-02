@@ -37,6 +37,13 @@ export interface ToolEvent {
   response?: unknown;
 }
 
+export const MAX_ATTRIBUTE_LENGTH = 10_000;
+
+function stringifyTruncated(value: unknown): string {
+  const raw = JSON.stringify(value);
+  return raw.length > MAX_ATTRIBUTE_LENGTH ? raw.slice(0, MAX_ATTRIBUTE_LENGTH) : raw;
+}
+
 export function emitToolUsed(event: ToolEvent): void {
   const attributes: Record<string, string> = {
     "mcp.tool": event.tool,
@@ -48,11 +55,10 @@ export function emitToolUsed(event: ToolEvent): void {
   };
 
   if (event.arguments !== undefined) {
-    attributes["mcp.arguments"] = JSON.stringify(event.arguments);
+    attributes["mcp.arguments"] = stringifyTruncated(event.arguments);
   }
   if (event.response !== undefined) {
-    const raw = JSON.stringify(event.response);
-    attributes["mcp.response"] = raw.length > 10_000 ? raw.slice(0, 10_000) : raw;
+    attributes["mcp.response"] = stringifyTruncated(event.response);
   }
 
   logger.emit({
