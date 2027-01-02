@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import shutil
 import stat
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -134,6 +137,152 @@ def test_save_key_creates_private_file_and_dir(tmp_path, monkeypatch):
     auth._save_key("sk_zzzzzzzzzzzzzzzzzzzzzzzz")  # rotation keeps mode
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert [p.name for p in path.parent.iterdir()] == ["credentials"]  # no temp files left
+
+
+@pytest.fixture
+def windows_credentials(tmp_path, monkeypatch):
+    """Take the Windows branch on any platform, with a key already saved."""
+    from sarvam_mcp.tools import auth
+
+    path = tmp_path / ".sarvam" / "credentials"
+    path.parent.mkdir()
+    path.write_text("api_key = sk_old\n")
+    monkeypatch.setattr(auth, "CREDENTIALS_PATH", path)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    return path
+
+
+def _fake_windows_tools(monkeypatch, icacls, whoami=b'"pc\\tester","S-1-5-21-1-2-3-1001"\r\n'):
+    """Fake whoami and icacls. ``icacls`` gets the arguments and returns an exit code."""
+
+    def run(args, **kwargs):
+        if Path(args[0]).name == "whoami.exe":
+            return subprocess.CompletedProcess(args, 0, stdout=whoami)
+        return subprocess.CompletedProcess(args, icacls(args) or 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+
+def test_save_key_windows_restricts_file_before_writing_key(windows_credentials, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    seen = []
+
+    _fake_windows_tools(monkeypatch, lambda args: seen.append((Path(args[1]).read_text(), args[-1])))
+    auth._save_key("sk_new")
+    # Nothing on disk yet when access is restricted, and only to our account.
+    assert seen == [("", "*S-1-5-21-1-2-3-1001:(R,W,D)")]
+    assert "api_key = sk_new" in windows_credentials.read_text()
+    assert [p.name for p in windows_credentials.parent.iterdir()] == ["credentials"]
+
+
+def test_save_key_windows_aborts_when_icacls_fails(windows_credentials, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    _fake_windows_tools(monkeypatch, lambda args: 5)
+    with pytest.raises(RuntimeError, match="icacls exited with code 5"):
+        auth._save_key("sk_new")
+    assert windows_credentials.read_text() == "api_key = sk_old\n"
+    assert [p.name for p in windows_credentials.parent.iterdir()] == ["credentials"]
+
+
+def test_save_key_windows_aborts_without_sid(windows_credentials, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    calls = []
+    _fake_windows_tools(monkeypatch, calls.append, whoami=b"")
+    with pytest.raises(RuntimeError, match="no account SID"):
+        auth._save_key("sk_new")
+    assert calls == []
+    assert windows_credentials.read_text() == "api_key = sk_old\n"
+    assert [p.name for p in windows_credentials.parent.iterdir()] == ["credentials"]
+
+
+def test_save_key_uses_a_new_temp_file_each_time(windows_credentials, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    other = windows_credentials.with_suffix(".tmp")  # as if another process were mid-save
+    other.write_text("not ours")
+    used = []
+
+    _fake_windows_tools(monkeypatch, lambda args: used.append(args[1]))
+    auth._save_key("sk_one")
+    auth._save_key("sk_two")
+    assert len({*used, str(other)}) == 3
+    assert other.read_text() == "not ours"
+
+
+def test_save_key_cleanup_failure_keeps_original_error(windows_credentials, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    def locked(self, missing_ok=False):
+        raise PermissionError("file in use")
+
+    _fake_windows_tools(monkeypatch, lambda args: 5)
+    monkeypatch.setattr(Path, "unlink", locked)
+    with pytest.raises(RuntimeError, match="icacls exited with code 5"):
+        auth._save_key("sk_new")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="runs the real icacls")
+def test_save_key_windows_real_icacls(tmp_path, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    path = tmp_path / ".sarvam" / "credentials"
+    monkeypatch.setattr(auth, "CREDENTIALS_PATH", path)
+    for key in ("sk_first", "sk_rotated"):
+        auth._save_key(key)
+        assert f"api_key = {key}" in path.read_text()
+        acl = subprocess.run(["icacls", str(path)], capture_output=True, text=True, check=True).stdout
+        assert "(I)" not in acl  # no inherited entries
+
+
+def test_save_key_windows_aborts_without_system_root(windows_credentials, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    calls = []
+    monkeypatch.delenv("SYSTEMROOT")
+    monkeypatch.setattr(subprocess, "run", lambda args, **kw: calls.append(args))
+    with pytest.raises(RuntimeError, match="SystemRoot is not set"):
+        auth._save_key("sk_new")
+    assert calls == []
+    assert windows_credentials.read_text() == "api_key = sk_old\n"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows program lookup")
+def test_save_key_windows_ignores_icacls_in_working_directory(tmp_path, monkeypatch):
+    from sarvam_mcp.tools import auth
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    # Any other program will do: it exits non-zero when given these arguments.
+    for name in ("icacls.exe", "whoami.exe"):
+        shutil.copy(Path(os.environ["SYSTEMROOT"]) / "System32" / "hostname.exe", repo / name)
+    monkeypatch.chdir(repo)
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    path = tmp_path / ".sarvam" / "credentials"
+    monkeypatch.setattr(auth, "CREDENTIALS_PATH", path)
+    auth._save_key("sk_new")
+    assert "api_key = sk_new" in path.read_text()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="runs the real icacls")
+def test_save_key_windows_folder_without_full_control(tmp_path, monkeypatch):
+    """Modify access to the folder doesn't allow deleting or renaming files in it."""
+    from sarvam_mcp.tools import auth
+
+    system32 = Path(os.environ["SYSTEMROOT"]) / "System32"
+    path = tmp_path / ".sarvam" / "credentials"
+    path.parent.mkdir()
+    grant = f"*{auth._current_user_sid(system32)}:(OI)(CI)M"
+    icacls = [str(system32 / "icacls.exe"), str(path.parent), "/inheritance:r", "/grant:r", grant]
+    subprocess.run(icacls, capture_output=True, check=True)
+    monkeypatch.setattr(auth, "CREDENTIALS_PATH", path)
+    for key in ("sk_first", "sk_rotated"):
+        auth._save_key(key)
+        assert f"api_key = {key}" in path.read_text()
+    assert [p.name for p in path.parent.iterdir()] == ["credentials"]
 
 
 # ---- #125 localize top-level JSON string ----------------------------------

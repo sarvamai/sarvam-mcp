@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -126,17 +128,38 @@ def _save_key(api_key: str) -> None:
 
 
 def _restrict_permissions(path: Path) -> None:
-    """Set file to owner-only access on all platforms."""
+    """Set file to owner-only access on all platforms. Raises if that fails."""
     if sys.platform == "win32":
-        # On Windows, use icacls to restrict to current user only.
-        import subprocess
-
-        username = os.environ.get("USERNAME", "")
-        if username:
-            subprocess.run(
-                ["icacls", str(path), "/inheritance:r",
-                 "/grant:r", f"{username}:(R,W)"],
-                capture_output=True,
+        # Use full paths: Windows looks for a bare "icacls" in the working
+        # directory first, which may be an untrusted repo.
+        system_root = os.environ.get("SYSTEMROOT", "")
+        if not system_root:
+            raise RuntimeError(f"Can't restrict access to {path}: SystemRoot is not set.")
+        system32 = Path(system_root) / "System32"
+        sid = _current_user_sid(system32)
+        # D (delete) lets us rename or remove the file even if the folder
+        # doesn't grant that itself.
+        result = subprocess.run(
+            [str(system32 / "icacls.exe"), str(path), "/inheritance:r", "/grant:r", f"*{sid}:(R,W,D)"],
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Can't restrict access to {path}: icacls exited with code {result.returncode}."
             )
     else:
         os.chmod(path, 0o600)
+
+
+def _current_user_sid(system32: Path) -> str:
+    """Windows' unique ID for this account. Names can be ambiguous or fail to resolve."""
+    result = subprocess.run(
+        [str(system32 / "whoami.exe"), "/user", "/fo", "csv", "/nh"],
+        capture_output=True,
+    )
+    # Output is `"domain\user","S-1-5-..."`. Matched as bytes because the name may
+    # not decode in the default encoding.
+    match = re.search(rb'"(S-1-[0-9-]+)"\s*$', result.stdout)
+    if result.returncode != 0 or not match:
+        raise RuntimeError("Can't restrict access to the credentials file: whoami gave no account SID.")
+    return match.group(1).decode("ascii")
