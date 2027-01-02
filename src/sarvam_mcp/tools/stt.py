@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import contextlib
 import json
 import wave
 from pathlib import Path
@@ -516,30 +515,63 @@ def register(mcp: FastMCP) -> None:
         partials: list[str] = []
         with measure_tool() as metrics:
             async with sc.client.stream_ws(ws_url) as ws:
-                sender = asyncio.create_task(_send_realtime_audio(ws, pcm, sample_rate))
+                sender_failed = asyncio.Event()
+
+                async def _send_with_signal() -> None:
+                    try:
+                        await _send_realtime_audio(ws, pcm, sample_rate)
+                    except Exception:
+                        sender_failed.set()
+                        raise
+
+                sender = asyncio.create_task(_send_with_signal())
+                failure_task = asyncio.create_task(sender_failed.wait())
+                recv_task: asyncio.Task[Any] | None = None
                 try:
                     while True:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=120)
-                        event = _parse_ws(raw)
-                        kind = event.get("event") or event.get("type")
-                        if kind == "transcript.partial" and event.get("text"):
-                            partials.append(event["text"])
-                        elif kind == "transcript.final":
-                            finals.append(event)
-                        elif kind == "session.end":
-                            break
-                        elif kind == "error":
-                            data = event.get("data") or {}
-                            fatal = event.get("is_fatal") or (
-                                data.get("is_fatal") if isinstance(data, dict) else False
+                        if recv_task is None:
+                            recv_task = asyncio.create_task(ws.recv())
+                        async with asyncio.timeout(120):
+                            done, _ = await asyncio.wait(
+                                {recv_task, failure_task},
+                                return_when=asyncio.FIRST_COMPLETED,
                             )
-                            message = event.get("message") or data or event
-                            if fatal:
-                                raise RuntimeError(f"Realtime STT error: {message}")
+
+                        if recv_task in done:
+                            raw = recv_task.result()  # propagates receiver errors
+                            recv_task = None
+                            event = _parse_ws(raw)
+                            kind = event.get("event") or event.get("type")
+                            if kind == "error":
+                                data = event.get("data") or {}
+                                fatal = event.get("is_fatal") or (
+                                    data.get("is_fatal") if isinstance(data, dict) else False
+                                )
+                                message = event.get("message") or data or event
+                                if fatal:
+                                    raise RuntimeError(f"Realtime STT error: {message}")
+                            if sender_failed.is_set():
+                                await sender  # propagate the original sender exception
+                            if kind == "transcript.partial" and event.get("text"):
+                                partials.append(event["text"])
+                            elif kind == "transcript.final":
+                                finals.append(event)
+                            elif kind == "session.end":
+                                break
+                        else:
+                            # Sender failed before the receiver produced anything.
+                            recv_task.cancel()
+                            await asyncio.gather(recv_task, return_exceptions=True)
+                            recv_task = None
+                            await sender
                 finally:
-                    sender.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await sender
+                    for task in (recv_task, sender, failure_task):
+                        if task is not None:
+                            task.cancel()
+                    await asyncio.gather(
+                        *(task for task in (recv_task, sender, failure_task) if task is not None),
+                        return_exceptions=True,
+                    )
 
         transcript = " ".join(
             str(item.get("text") or "") for item in finals if item.get("text")
