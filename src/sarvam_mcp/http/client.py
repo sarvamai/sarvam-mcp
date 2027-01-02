@@ -29,6 +29,10 @@ from sarvam_mcp.http.retry import NOT_SENT_ERRORS, retry_async
 from sarvam_mcp.observability import CallMetrics, metrics_from_response_headers
 
 DEFAULT_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+
+# Upstream error bodies are stored on the exception; cap them so a large HTML
+# error page cannot end up in a tool result (#171 item 6).
+MAX_ERROR_BODY_CHARS = 500
 # A long reasoning reply takes over 150 s and nothing arrives until it is complete.
 GENERATION_TIMEOUT = httpx.Timeout(600.0, connect=10.0)
 USER_AGENT = f"sarvam-mcp/{__version__}"
@@ -175,7 +179,7 @@ class SarvamClient:
                 f"{response.text[:500]}",
                 status_code=response.status_code,
                 request_id=None,
-                body=response.text,
+                body=response.text[:MAX_ERROR_BODY_CHARS],
             )
         return metrics
 
@@ -200,7 +204,7 @@ class SarvamClient:
         raise SarvamAPIError(
             f"Upload to storage failed ({response.status_code}): {response.text[:500]}",
             status_code=response.status_code,
-            body=response.text[:500],
+            body=response.text[:MAX_ERROR_BODY_CHARS],
         )
 
     @asynccontextmanager
@@ -315,7 +319,7 @@ class SarvamClient:
         kwargs = dict(
             status_code=response.status_code,
             request_id=metrics.request_id,
-            body=body_text,
+            body=body_text[:MAX_ERROR_BODY_CHARS],
             code=code,
         )
         if response.status_code == 401 or (

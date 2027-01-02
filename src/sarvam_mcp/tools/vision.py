@@ -681,6 +681,12 @@ def _job_error(status: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _poll_job(ctx: Context, sc: Any, job_id: str, metrics: Any) -> dict[str, Any]:
+    # Report the job id before polling so a cancelled call still leaves it
+    # recoverable — the server-side job keeps running and billing (#171 item 3).
+    await ctx.info(
+        f"Document AI job {job_id} submitted. If this call is cancelled, "
+        "poll it with sarvam_tools_vision_job_status."
+    )
     status: dict[str, Any] = {}
     for attempt in range(MAX_POLL_ATTEMPTS):
         status, call = await sc.client.get_json(f"{DOC_AI_BASE}/{job_id}/status")
