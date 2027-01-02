@@ -507,7 +507,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
     },
     "/doc-ai/v1/job/parse": {
         "method": "POST",
-        "model": "sarvam-vision",
+        "model": "sarvam-vision-v1",
         "content_type": "multipart/form-data",
         "request_body": {
             "file":          "binary, required (or upload_ids)",
@@ -528,7 +528,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
     },
     "/doc-ai/v1/job/extract": {
         "method": "POST",
-        "model": "sarvam-vision",
+        "model": "sarvam-vision-v1",
         "content_type": "multipart/form-data",
         "request_body": {
             "file":          "binary, required (or upload_ids)",
@@ -551,7 +551,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
     },
     "/doc-ai/v1/job/classify": {
         "method": "POST",
-        "model": "sarvam-vision",
+        "model": "sarvam-vision-v1",
         "content_type": "multipart/form-data",
         "request_body": {
             "file":        "binary, required (or upload_ids). PDF, PNG, JPEG, TIFF or Word (.docx) — not ZIP; repeat for up to 10 documents",
@@ -586,7 +586,7 @@ API_REFERENCE: dict[str, dict[str, Any]] = {
     },
     "/doc-ai/v1/job/split": {
         "method": "POST",
-        "model": "sarvam-vision",
+        "model": "sarvam-vision-v1",
         "content_type": "multipart/form-data",
         "request_body": {
             "file":    "binary, required (or upload_ids). PDF, PNG, JPEG, TIFF or Word (.docx) — not ZIP",
