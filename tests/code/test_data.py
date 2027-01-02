@@ -45,9 +45,11 @@ def test_pricing_table_covers_every_model_in_reference():
 def test_v4_flash_roster_matches_live_api():
     # Matches docs.sarvam.ai; the 2 live Assamese personas are intentionally excluded.
     roster = _data.SPEAKERS_BY_MODEL["bulbul:v4-flash"]
-    assert len(roster) == 222 and len(set(roster)) == 222
+    assert len(roster) == 261 and len(set(roster)) == 261
     assert "shubh_enhi_ads" in roster  # documented default
     assert "simran_en_customer" in roster
+    # 39 personas added 2026-12-23 (docs PR #906)
+    assert {"spoorthi_kn_customer", "anagha_ml_companion", "barsha_or_stories"} <= set(roster)
     assert not set(roster) & set(_data.V3_SPEAKERS)  # v3 names are rejected on v4-flash
 
 
