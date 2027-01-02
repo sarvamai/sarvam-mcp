@@ -7,8 +7,12 @@ future sessions.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -104,32 +108,58 @@ def _save_key(api_key: str) -> None:
     for line in preserved:
         body += f"{line}\n"
 
-    tmp = CREDENTIALS_PATH.with_suffix(".tmp")
-    if sys.platform == "win32":
-        tmp.write_text(body)
-        _restrict_permissions(tmp)
-    else:
-        # Create the file 0o600 from the start so the key is never readable
-        # by other users, even briefly (#86).
-        tmp.unlink(missing_ok=True)
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # mkstemp creates a uniquely named file, 0o600 from the start, so the key is
+    # never readable by other users, even briefly (#86), and another process
+    # saving a key can't collide with this one. Windows ignores the mode, so
+    # restrict the file while it is still empty. Keep it open throughout:
+    # reopening by name could write the key to a different file.
+    fd, tmp_name = tempfile.mkstemp(dir=CREDENTIALS_PATH.parent, prefix=".credentials-", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
         with os.fdopen(fd, "w") as fh:
+            if sys.platform == "win32":
+                _restrict_permissions(tmp)
             fh.write(body)
-    tmp.replace(CREDENTIALS_PATH)
+        tmp.replace(CREDENTIALS_PATH)
+    except BaseException:
+        with contextlib.suppress(OSError):  # don't hide the original error
+            tmp.unlink()
+        raise
 
 
 def _restrict_permissions(path: Path) -> None:
-    """Set file to owner-only access on all platforms."""
+    """Set file to owner-only access on all platforms. Raises if that fails."""
     if sys.platform == "win32":
-        # On Windows, use icacls to restrict to current user only.
-        import subprocess
-
-        username = os.environ.get("USERNAME", "")
-        if username:
-            subprocess.run(
-                ["icacls", str(path), "/inheritance:r",
-                 "/grant:r", f"{username}:(R,W)"],
-                capture_output=True,
+        # Use full paths: Windows looks for a bare "icacls" in the working
+        # directory first, which may be an untrusted repo.
+        system_root = os.environ.get("SYSTEMROOT", "")
+        if not system_root:
+            raise RuntimeError(f"Can't restrict access to {path}: SystemRoot is not set.")
+        system32 = Path(system_root) / "System32"
+        sid = _current_user_sid(system32)
+        # D (delete) lets us rename or remove the file even if the folder
+        # doesn't grant that itself.
+        result = subprocess.run(
+            [str(system32 / "icacls.exe"), str(path), "/inheritance:r", "/grant:r", f"*{sid}:(R,W,D)"],
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Can't restrict access to {path}: icacls exited with code {result.returncode}."
             )
     else:
         os.chmod(path, 0o600)
+
+
+def _current_user_sid(system32: Path) -> str:
+    """Windows' unique ID for this account. Names can be ambiguous or fail to resolve."""
+    result = subprocess.run(
+        [str(system32 / "whoami.exe"), "/user", "/fo", "csv", "/nh"],
+        capture_output=True,
+    )
+    # Output is `"domain\user","S-1-5-..."`. Matched as bytes because the name may
+    # not decode in the default encoding.
+    match = re.search(rb'"(S-1-[0-9-]+)"\s*$', result.stdout)
+    if result.returncode != 0 or not match:
+        raise RuntimeError("Can't restrict access to the credentials file: whoami gave no account SID.")
+    return match.group(1).decode("ascii")
